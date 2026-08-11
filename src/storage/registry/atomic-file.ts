@@ -67,7 +67,8 @@ function fsyncDirBestEffort(dirPath: string): boolean {
  */
 export function atomicWriteFileSync(targetPath: string, content: string): AtomicWriteResult {
   const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
+  // §11.1：中央目录 0700；仅影响新建目录，既有目录权限由 permissions 模块治理。
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tempPath = path.join(
     dir,
     `.${path.basename(targetPath)}.tmp-${process.pid}-${crypto.randomBytes(4).toString("hex")}`,
@@ -115,7 +116,7 @@ export interface AuditEvent {
  * macOS/Linux 实际 4096+）时截断 detail 以保持行原子性。
  */
 export function appendAuditLineSync(auditDir: string, event: AuditEvent, epochMs: number = Date.now()): void {
-  fs.mkdirSync(auditDir, { recursive: true });
+  fs.mkdirSync(auditDir, { recursive: true, mode: 0o700 });
   const filePath = path.join(auditDir, `${singaporeMonth(epochMs)}.jsonl`);
   const record = { ts: nowSingaporeIso(epochMs), pid: process.pid, ...event };
   let line = `${JSON.stringify(record)}\n`;
@@ -129,4 +130,52 @@ export function appendAuditLineSync(auditDir: string, event: AuditEvent, epochMs
   } finally {
     fs.closeSync(fd);
   }
+}
+
+/** 已落盘的审计行（ts＋pid＋事件字段）。 */
+export interface AuditRecord {
+  readonly ts: string;
+  readonly pid: number;
+  readonly event: string;
+  readonly [key: string]: unknown;
+}
+
+/**
+ * 读取最近的审计事件（新→旧），供 `/memory-doctor` 报告 external-edit
+ * 等事件（FR-31）与测试断言使用。只读；损坏行按噪音跳过。
+ */
+export function readRecentAuditEvents(
+  auditDir: string,
+  options: { readonly event?: string; readonly limit?: number } = {},
+): AuditRecord[] {
+  let shards: string[];
+  try {
+    shards = fs.readdirSync(auditDir).filter((n) => n.endsWith(".jsonl")).sort().reverse();
+  } catch {
+    return [];
+  }
+  const limit = options.limit ?? 50;
+  const found: AuditRecord[] = [];
+  for (const shard of shards) {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(path.join(auditDir, shard), "utf-8");
+    } catch {
+      continue;
+    }
+    const lines = raw.split("\n").filter((l) => l.trim().length > 0).reverse();
+    for (const line of lines) {
+      let record: AuditRecord;
+      try {
+        record = JSON.parse(line) as AuditRecord;
+      } catch {
+        continue;
+      }
+      if (typeof record !== "object" || record === null || typeof record.event !== "string") continue;
+      if (options.event !== undefined && record.event !== options.event) continue;
+      found.push(record);
+      if (found.length >= limit) return found;
+    }
+  }
+  return found;
 }

@@ -33,6 +33,8 @@ export interface MasterManifest {
   readonly revision: Revision;
   /** 文件名 → `sha256:...`。 */
   readonly hashes: Readonly<Record<MasterFileName, string>>;
+  /** 文件名 → mtime（epoch ms）；外部编辑检测比对维度（§9.4 第 2 条）。 */
+  readonly mtimes?: Readonly<Partial<Record<MasterFileName, number>>>;
   /** ISO 8601 最近更新时间。 */
   readonly updatedAt: string;
 }

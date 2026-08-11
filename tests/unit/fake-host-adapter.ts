@@ -60,7 +60,8 @@ export class FakeHostContext implements HostContextPort {
   }
 
   get hasUI(): boolean {
-    return this.mode === "tui";
+    // tui＝原生交互 UI；rpc＝经协议取得明确确认应答（§12），同样可确认。
+    return this.mode === "tui" || this.mode === "rpc";
   }
 
   isProjectTrusted(): boolean {

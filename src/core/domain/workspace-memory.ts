@@ -23,6 +23,12 @@ export interface WorkspaceMeta {
   readonly identityRevision: IdentityRevision;
   /** 文件名 → `sha256:...`（含 workspace.json 覆盖的内容文件）。 */
   readonly hashes: Readonly<Record<WorkspaceFileName, string>>;
+  /**
+   * 文件名 → mtime（epoch ms）：外部编辑检测的比对维度之一
+   *（§9.4 第 2 条：每次加载与 CAS 写前比对 mtime＋hash）。
+   * 旧 schema 无此字段时视为未知——按崩溃恢复而非外部编辑分类。
+   */
+  readonly mtimes?: Readonly<Partial<Record<WorkspaceFileName, number>>>;
   /** 公开投影字段（权威在本层，Registry 为派生投影，§6.3）。 */
   readonly agentName: string;
   readonly displayName: string;

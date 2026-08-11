@@ -43,7 +43,7 @@ node:test 断言级用例（含 subtests），以实测为准。
 | --- | --- | --- | --- |
 | `src/store/atomic-lock-coordinator.ts` | `src/storage/locks/atomic-lock-coordinator.ts` | 逐字节复制；仅 import 路径适配（`./sqlite-native.js` → `../sqlite/sqlite-native.js`）。Registry/handoff lock key 扩展留 Phase 3/7 | Phase 2 |
 | `src/store/markdown-mutation-lock.ts` | `src/storage/markdown/markdown-mutation-lock.ts` | 逐字节复制；仅 import 路径适配（→ `../locks/…`、`../canonical-storage-path.js`） | Phase 2 |
-| `src/store/content-scanner.ts` | `src/storage/markdown/content-scanner.ts` | 逐字节复制，零改动。可配置规则/false-positive 测试留 Phase 5 | Phase 2 |
+| `src/store/content-scanner.ts` | `src/storage/markdown/content-scanner.ts` | 上游 scanContent/scanSecrets 原样保留；Phase 5 追加 `scanContentDetailed` 结构化扫描（secret/injection-heuristic/invisible-unicode 分类、overridable 标记）与 `ScannerConfig` 可配置规则（extraSecretRules/extraThreatRules/disabledThreatIds，secret 无禁用面）；false-positive 与 override 审计测试见 tests/security/scanner-security.test.ts | Phase 2/5 |
 | `src/store/fts-query.ts` | `src/storage/sqlite/fts-query.ts` | 逐字节复制，零改动 | Phase 2 |
 | `src/store/db.ts` | `src/storage/sqlite/db.ts` | 逐字节复制；仅 import 路径适配（→ `../locks/…`、`../canonical-storage-path.js`） | Phase 2 |
 | `src/store/schema.ts` | `src/storage/sqlite/schema.ts` | 支撑依赖（db.ts 需要）：逐字节复制，零改动 | Phase 2 |

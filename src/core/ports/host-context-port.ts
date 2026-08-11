@@ -8,11 +8,18 @@
 
 /**
  * 宿主运行模式（AC-18 模式矩阵 ＋ handoff 子进程）：
- * - `tui`：交互式，唯一允许执行确认类写入的模式；
+ * - `tui`：交互式，允许执行确认类写入；
+ * - `rpc`：可通过协议交互（§12），确认仍须明确语义——宿主必须真正取得
+ *   用户应答后才算 approved，无应答按 denied 处理；
  * - `print`／`json`：无交互 UI，确认类操作 fail closed 或仅落 proposal；
- * - `handoff-child`：handoff broker 启动的目标子进程（§10.3）。
+ * - `handoff-child`：handoff broker 启动的目标子进程（§10.3），恒 fail closed。
  */
-export type HostMode = "tui" | "print" | "json" | "handoff-child";
+export type HostMode = "tui" | "rpc" | "print" | "json" | "handoff-child";
+
+/** 确认类操作是否可能被批准（Phase 5 四模式契约矩阵的模式侧判定）。 */
+export function modeSupportsConfirmation(mode: HostMode): boolean {
+  return mode === "tui" || mode === "rpc";
+}
 
 export interface HostContextPort {
   /** 当前工作目录（resolver 的输入，§6.2）。 */

@@ -99,3 +99,106 @@ export function scanSecrets(content: string): string[] {
   }
   return found;
 }
+
+// ────────────────────────────────────────────────────────────────────
+// S5 扩展：结构化扫描结果 + 可配置规则（03 Phase 5 工作项 1／12）。
+// 上游 scanContent/scanSecrets 保持原样（vendor 兼容层），新代码走
+// scanContentDetailed：区分 secret（硬拒绝、无 override）与注入启发式
+//（交互模式下可由用户逐条 override，见 core/policy/scanner-gate.ts）。
+// ────────────────────────────────────────────────────────────────────
+
+export type ScanCategory = "secret" | "injection-heuristic" | "invisible-unicode";
+
+export interface ScanFinding {
+  readonly id: string;
+  readonly category: ScanCategory;
+  readonly severity: "high" | "medium";
+  /**
+   * true＝注入启发式命中，允许交互模式下用户逐条 override（§6.8）；
+   * false＝secret／credential 命中，硬拒绝、无 override 路径。
+   */
+  readonly overridable: boolean;
+  readonly message: string;
+}
+
+/** 自定义规则（来源仅限中央 config；项目配置不可注入，见 config-guard）。 */
+export interface ScannerRule {
+  readonly id: string;
+  readonly pattern: RegExp;
+  readonly severity?: "high" | "medium";
+}
+
+export interface ScannerConfig {
+  /** 追加的 secret 规则（命中同样硬拒绝）。 */
+  readonly extraSecretRules?: readonly ScannerRule[];
+  /** 追加的注入启发式规则（命中可 override）。 */
+  readonly extraThreatRules?: readonly ScannerRule[];
+  /**
+   * 禁用的注入启发式 id（处理已知误报）。只作用于启发式规则——
+   * secret 规则不可经配置禁用（硬拒绝无豁免面）。
+   */
+  readonly disabledThreatIds?: readonly string[];
+}
+
+/** 结构化扫描：返回全部命中（空数组＝内容干净）。 */
+export function scanContentDetailed(content: string, config: ScannerConfig = {}): ScanFinding[] {
+  const findings: ScanFinding[] = [];
+  const disabled = new Set(config.disabledThreatIds ?? []);
+
+  for (const char of content) {
+    if (INVISIBLE_CHARS.has(char)) {
+      const codePoint = `U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+      const id = `invisible_unicode_${codePoint}`;
+      if (!disabled.has(id)) {
+        findings.push({
+          id,
+          category: "invisible-unicode",
+          severity: "high",
+          overridable: true,
+          message: `content contains invisible unicode character ${codePoint} (possible injection)`,
+        });
+      }
+      break; // 一类命中报一条即可，避免同字符刷屏
+    }
+  }
+
+  const threatRules: ScannerRule[] = [
+    ...MEMORY_THREAT_PATTERNS.map(({ pattern, id }) => ({ pattern, id })),
+    ...(config.extraThreatRules ?? []),
+  ];
+  for (const rule of threatRules) {
+    if (disabled.has(rule.id)) continue;
+    if (rule.pattern.test(content)) {
+      findings.push({
+        id: rule.id,
+        category: "injection-heuristic",
+        severity: rule.severity ?? "high",
+        overridable: true,
+        message: `content matches threat pattern '${rule.id}'`,
+      });
+    }
+  }
+
+  const secretRules: Array<{ id: string; pattern: RegExp; severity: "high" | "medium" }> = [
+    ...SECRET_PATTERNS.map(({ pattern, id, severity }) => ({ pattern, id, severity })),
+    ...(config.extraSecretRules ?? []).map((r) => ({
+      id: r.id,
+      pattern: r.pattern,
+      severity: r.severity ?? ("high" as const),
+    })),
+  ];
+  for (const rule of secretRules) {
+    // secret 不受 disabledThreatIds 影响：无禁用面、无 override。
+    if (rule.pattern.test(content)) {
+      findings.push({
+        id: rule.id,
+        category: "secret",
+        severity: rule.severity,
+        overridable: false,
+        message: `content looks like a ${rule.severity}-severity credential or secret ('${rule.id}'); never persist secrets to memory`,
+      });
+    }
+  }
+
+  return findings;
+}

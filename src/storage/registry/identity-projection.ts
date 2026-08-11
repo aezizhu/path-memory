@@ -145,10 +145,13 @@ export function writeWorkspaceIdentity(
 
     const epochMs = options.epochMs ?? Date.now();
     let hashes = current.hashes;
+    let mtimes = current.mtimes ?? {};
     if (change.identityMarkdown !== undefined) {
       const identityPath = path.join(layout.workspaceDir(workspaceId), "IDENTITY.md");
       atomicWriteFileSync(identityPath, change.identityMarkdown);
       hashes = { ...hashes, "IDENTITY.md": sha256Hex(change.identityMarkdown) };
+      // 记录 mtime：外部编辑检测（§9.4 第 2 条）比对维度。
+      mtimes = { ...mtimes, "IDENTITY.md": fs.statSync(identityPath).mtimeMs };
     }
     const meta: WorkspaceMeta = {
       ...current,
@@ -156,6 +159,7 @@ export function writeWorkspaceIdentity(
       identityRevision: (current.identityRevision +
         (publicFieldsChanged ? 1 : 0)) as IdentityRevision,
       hashes,
+      mtimes,
       ...nextFields,
       updatedAt: nowSingaporeIso(epochMs),
     };
