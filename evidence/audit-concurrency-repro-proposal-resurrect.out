@@ -1,0 +1,2 @@
+{"resurrected":true,"inQuarantine":true,"livePath":"/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/audit-proposal-race-o4a6v7/workspaces/11111111-2222-4333-8444-555555555555/proposals/p-race-1.json"}
+DEFECT REPRODUCED: proposal exists both quarantined and re-created as approved

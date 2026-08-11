@@ -1,0 +1,4 @@
+record on disk: {"ts":"2026-08-11T23:35:48.307+08:00","pid":55449,"event":"handoff-path-denied","truncated":true}
+attemptedPath preserved: false
+reason preserved: false
+truncated flag: true

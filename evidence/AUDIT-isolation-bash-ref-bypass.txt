@@ -1,0 +1,21 @@
+{
+  "bash_relative_to_central": {
+    "allow": true
+  },
+  "bash_relative_to_agenthome": {
+    "allow": true
+  },
+  "bash_case_variant": {
+    "allow": true
+  },
+  "bash_env_expansion": {
+    "allow": false,
+    "reason": "bash 命令引用敏感路径（/.pi/）被 handoff 边界拒绝（§10.3 第 1 层）",
+    "attemptedPath": "/.pi/"
+  },
+  "ref_case_variant": {
+    "kind": "escape",
+    "reference": "/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/wsm-bashrepro-tmN6mA/Workspace-Memory/workspaces/11111111-1111-4111-8111-111111111111/MEMORY.md",
+    "canonical": "/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/wsm-bashrepro-tmN6mA/Workspace-Memory/workspaces/11111111-1111-4111-8111-111111111111/MEMORY.md"
+  }
+}

@@ -442,41 +442,60 @@ export class HandoffStore {
     const orphaned: string[] = [];
     const nowMs = this.clock();
 
-    // 1) 派生索引修正（全局锁内一次性扫描）。
-    this.withLock(HANDOFFS_LOCK_KEY, () => {
-      for (const dir of HANDOFF_STATE_DIRS) {
-        const dirPath = this.layout.stateDir(dir);
-        let names: string[];
+    // 1) 派生索引修正：逐 envelope 取「自身锁」后在锁内重读并复核再 rename
+    //    （与 sweepRetention 一致）。旧实现只持全局 HANDOFFS_LOCK_KEY，而
+    //    transition()／renewLease() 只持 per-handoff 锁，两者不相交 → 可与
+    //    transition 的「原位写新 status → rename」两步协议交错，复制出同一
+    //    handoffId 的幽灵副本、把 completed 覆盖成 failed。锁内重读确保只在
+    //    「目录仍与当前 status 不符且文件仍在原处」时才移动。
+    for (const dir of HANDOFF_STATE_DIRS) {
+      const dirPath = this.layout.stateDir(dir);
+      let names: string[];
+      try {
+        names = fs.readdirSync(dirPath).filter((n) => n.endsWith(".json"));
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        const filePath = path.join(dirPath, name);
+        let scanned: HandoffEnvelope;
         try {
-          names = fs.readdirSync(dirPath).filter((n) => n.endsWith(".json"));
+          const loaded = this.readFile(filePath);
+          if (!loaded) continue;
+          scanned = loaded;
         } catch {
           continue;
         }
-        for (const name of names) {
-          const filePath = path.join(dirPath, name);
-          let envelope: HandoffEnvelope;
-          try {
-            const loaded = this.readFile(filePath);
-            if (!loaded) continue;
-            envelope = loaded;
-          } catch {
-            continue;
-          }
-          const expectedDir = stateDirOf(envelope.status);
-          if (expectedDir !== dir) {
-            const target = this.layout.envelopePath(expectedDir, envelope.handoffId);
+        if (stateDirOf(scanned.status) === dir) continue;
+        try {
+          this.withLock(handoffLockKey(scanned.handoffId), () => {
+            // 锁内重读原位置：transition 可能已把它移走（此处应放弃）。
+            let current: HandoffEnvelope;
+            try {
+              const loaded = this.readFile(filePath);
+              if (!loaded) return;
+              current = loaded;
+            } catch {
+              return;
+            }
+            const expectedDir = stateDirOf(current.status);
+            if (expectedDir === dir) return; // 锁内已一致
+            if (!fs.existsSync(filePath)) return;
+            const target = this.layout.envelopePath(expectedDir, current.handoffId);
             fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
             fs.renameSync(filePath, target);
-            repairedIndex.push(envelope.handoffId);
+            repairedIndex.push(current.handoffId);
             this.audit("handoff-index-repair", {
-              handoffId: envelope.handoffId,
+              handoffId: current.handoffId,
               fromDir: dir,
               toDir: expectedDir,
             });
-          }
+          });
+        } catch {
+          // 锁等待超时等并发竞争不视为错误：下次 sweep 兜底。
         }
       }
-    });
+    }
 
     // 2) TTL／孤儿回收（逐 envelope 持自身锁转换）。
     const ttlMs = this.config.pendingTtlHours * 3_600_000;

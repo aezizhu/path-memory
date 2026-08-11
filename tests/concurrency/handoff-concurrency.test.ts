@@ -14,6 +14,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { HandoffStore } from "../../src/collaboration/handoff-store.js";
+import { AtomicLockCoordinator } from "../../src/storage/locks/atomic-lock-coordinator.js";
+import { handoffLockKey, stateDirOf } from "../../src/collaboration/handoff-paths.js";
 import { readRecentAuditEvents } from "../../src/storage/registry/atomic-file.js";
 import { registryLayout } from "../../src/storage/registry/registry-paths.js";
 import { makeEnvelope, WS_A, WS_B } from "../unit/handoff-fixtures.js";
@@ -104,6 +106,47 @@ describe("handoff 并发（真实多进程）", () => {
       const final = store.read(envelope.handoffId);
       assert.equal(final.status, "running");
       assert.ok(final.executor, "赢家必须写入 executor");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("sweep 索引修复持 per-handoff 锁：与 in-flight transition 互斥，不复制/覆盖 envelope（回归）", async () => {
+    const { root, storage } = makeStorage();
+    try {
+      // 共享锁协调器：外部（模拟 in-flight transition）与 store 争同一 per-handoff 锁。
+      const coordinator = AtomicLockCoordinator.shared(registryLayout(storage).locksDbPath);
+      const store = new HandoffStore(storage, {
+        lockCoordinator: coordinator,
+        lockWaitMs: 300, // 锁被占用时快速超时，验证 sweep 放弃而非强行 rename
+        lockStaleMs: 30_000,
+      });
+      const envelope = makeEnvelope({ fromWorkspaceId: WS_A, toWorkspaceId: WS_B });
+      store.create(envelope); // 落 pending/
+      // 制造「目录与 status 不符」的 transition 中间态：原位改 status→running，文件仍在 pending/。
+      const pendingPath = store.layout.envelopePath(stateDirOf("pending"), envelope.handoffId);
+      const runningPath = store.layout.envelopePath(stateDirOf("running"), envelope.handoffId);
+      const raw = JSON.parse(fs.readFileSync(pendingPath, "utf-8")) as Record<string, unknown>;
+      raw.status = "running";
+      fs.writeFileSync(pendingPath, `${JSON.stringify(raw, null, 2)}\n`);
+
+      // 外部持有该 handoff 的锁（模拟正在执行两步 rename 协议的 transition）。
+      const held = coordinator.tryAcquire(handoffLockKey(envelope.handoffId), { staleMs: 30_000 });
+      assert.ok(held, "测试前置：外部必须成功持锁");
+
+      // 锁被占用期间 sweep：索引修复必须放弃（不得强行 rename → 否则与 transition 竞争复制副本）。
+      const blockedReport = store.sweep();
+      assert.equal(blockedReport.repairedIndex.length, 0, "持锁期间 sweep 不得修复索引");
+      assert.ok(fs.existsSync(pendingPath), "文件必须仍在原目录（未被强行搬走）");
+      assert.ok(!fs.existsSync(runningPath), "绝不能在 running/ 复制出第二个副本");
+
+      // 释放锁后再 sweep：正常修复到 running/，原目录副本清除。
+      held!.release();
+      const okReport = store.sweep();
+      assert.ok(okReport.repairedIndex.includes(envelope.handoffId), "释放后 sweep 应修复索引");
+      assert.ok(fs.existsSync(runningPath), "修复后 envelope 落 running/");
+      assert.ok(!fs.existsSync(pendingPath), "修复后原目录副本必须消失（无重复）");
+      assert.equal(store.read(envelope.handoffId).status, "running");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

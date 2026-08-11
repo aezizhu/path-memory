@@ -1,0 +1,11 @@
+# S9 test:perf（NFR-03 启动 P95 ≤150ms，本地处理基线，不含模型调用）
+采样时间（Asia/Singapore）: 2026-08-11T23:54:58.252+08:00
+环境: darwin/arm64 node v22.23.2（Apple M5 Max）
+方法: session_start≙WorkspaceMemoryRuntime.create＋statusSnapshot；before_agent_start≙overlayForTurn（含检索＋预算执法）。cold=每样本全新中央存储拷贝且 workspace 未注册（首次进入完整路径）；warm=已注册已预热存储、每样本重建 runtime。不含任何模型调用。
+样本量: cold=100, warm=100
+
+cold: P50=27.88ms P95=30.62ms min=24.75ms max=34.53ms mean=28.15ms
+warm: P50=19.85ms P95=21.7ms min=18.58ms max=22.28ms mean=19.99ms
+
+预算: P95 ≤ 150ms（cold 与 warm 均须满足）
+判定: PASS

@@ -1,0 +1,14 @@
+{
+  "platform": "darwin",
+  "normalPath_decision": {
+    "allow": false,
+    "reason": "handoff 子进程禁止读取中央存储中 master/ 与目标 workspace 之外的路径（§10.3 第 1 层）",
+    "attemptedPath": "/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/wsm-caserepro-50nUnV/workspace-memory/workspaces/11111111-1111-4111-8111-111111111111/MEMORY.md"
+  },
+  "caseVariantPath": "/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/wsm-caserepro-50nUnV/Workspace-Memory/workspaces/11111111-1111-4111-8111-111111111111/MEMORY.md",
+  "caseVariant_decision": {
+    "allow": true
+  },
+  "LEAK_CONFIRMED": true,
+  "leakedContent": "VICTIM PRIVATE MEMORY"
+}

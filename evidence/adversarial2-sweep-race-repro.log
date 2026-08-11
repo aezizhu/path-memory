@@ -1,0 +1,12 @@
+storageRoot: /var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/handoff-race-uLiiQg
+A: 钩子内 sweep 成功（未被 per-handoff 锁阻塞）, repairedIndex = [ 'hoff-scenario-a' ]
+A-CONFIRMED: transition renameSync 抛错: Error: ENOENT: no such file or directory, rename '/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/handoff-race-uLiiQg/handoffs/running/hoff-scenario-a.json' -> '/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/handoff-race-uLiiQg/handoffs/terminal/hoff-scenario-a.json'
+B: 钩子内 sweep repairedIndex = [ 'hoff-scenario-b' ]
+B: transition 返回 status = completed
+B: running/ 副本存在 = true ; terminal/ 副本存在 = true
+B: terminal 副本 status = completed result.summary = REAL RESULT
+B: countRunning() = 1 （已 completed 却仍占 maxParallel 配额）
+B: locate 视角 read().status = running
+B: 次轮 sweep orphaned = [ 'hoff-scenario-b' ]
+B-FINAL: terminal envelope status = failed ; statusReason = orphaned ; result = null
+B-CONFIRMED: completed 副本被覆盖成 failed(orphaned)，result 丢失

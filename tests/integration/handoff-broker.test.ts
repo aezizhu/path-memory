@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
-import { HandoffStore } from "../../src/collaboration/handoff-store.js";
+import { HandoffStore, HandoffTransitionError } from "../../src/collaboration/handoff-store.js";
 import { HandoffBroker, HandoffBusyError } from "../../src/collaboration/broker.js";
 import { DEFAULT_COLLABORATION_CONFIG } from "../../src/collaboration/collab-config.js";
 import type { CollaborationConfig } from "../../src/collaboration/collab-config.js";
@@ -413,6 +413,54 @@ describe("HandoffBroker（真实 store＋FakeExecutor）", () => {
       const exec3 = new FakeExecutor(() => ({ events: goodReport(["nope"]), exitCode: 0 }));
       await rig.brokerWith(exec3).execute(expired.handoffId);
       assert.deepEqual([...exec3.spawns[0]!.allowedTools], ["read"]);
+    } finally {
+      fs.rmSync(rig.root, { recursive: true, force: true });
+    }
+  });
+
+  it("spawn 成功后 accepted→running 转换失败：强制 kill 子进程，不泄漏（回归）", async () => {
+    const rig = setup();
+    try {
+      const envelope = acceptedEnvelope(rig);
+      // 已 spawn 的子进程句柄：kill() 被调用即置位（真实场景下杀死泄漏进程）。
+      let killed = false;
+      let iterated = false;
+      const executor: AgentExecutorPort = {
+        async spawn(): Promise<AgentExecutionHandle> {
+          async function* events(): AsyncGenerator<AgentExecutionEvent> {
+            iterated = true;
+            yield { type: "exit", exitCode: null };
+          }
+          return { pid: 4242, events: events(), kill: async () => { killed = true; } };
+        },
+      };
+      // 包装 store：模拟并发 sweep 已把 accepted 转 cancelled（或锁超时）——
+      // accepted→running 抛 HandoffTransitionError。其余方法透传真实 store。
+      const throwingStore = new Proxy(rig.store, {
+        get(target, prop, receiver) {
+          if (prop === "transition") {
+            return (id: string, to: string, patch?: unknown): unknown => {
+              if (to === "running") throw new HandoffTransitionError(id, "accepted", "running");
+              return (target.transition as (...a: unknown[]) => unknown)(id, to, patch);
+            };
+          }
+          return Reflect.get(target, prop, receiver) as unknown;
+        },
+      });
+      const broker = new HandoffBroker({
+        storageRoot: rig.storage,
+        store: throwingStore,
+        config: rig.config,
+        executor,
+        loadRegistry: () => rig.registry.load(),
+        resolverEnv: rig.registry.env,
+      });
+      await assert.rejects(
+        () => broker.execute(envelope.handoffId),
+        /illegal handoff transition/,
+      );
+      assert.ok(killed, "转换失败后必须强制 kill 已 spawn 的子进程（否则子进程泄漏、无回收路径）");
+      assert.ok(!iterated, "转换在事件消费前失败：不应进入事件循环");
     } finally {
       fs.rmSync(rig.root, { recursive: true, force: true });
     }

@@ -1,0 +1,5 @@
+maxParallel = 1
+peak running observed = 2
+execute#1: 终态 failed(error)
+execute#2: 终态 failed(error)
+RACE CONFIRMED: 并发 running 峰值 2 > maxParallel 1（§10.5 配额被突破）

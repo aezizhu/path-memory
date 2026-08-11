@@ -1,0 +1,28 @@
+{
+  "nfr": "NFR-03",
+  "budgetMs": 150,
+  "at": "2026-08-11T23:54:58.252+08:00",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v22.23.2",
+    "cpus": "Apple M5 Max"
+  },
+  "methodology": "session_start≙WorkspaceMemoryRuntime.create＋statusSnapshot；before_agent_start≙overlayForTurn（含检索＋预算执法）。cold=每样本全新中央存储拷贝且 workspace 未注册（首次进入完整路径）；warm=已注册已预热存储、每样本重建 runtime。不含任何模型调用。",
+  "samplesPerGroup": 100,
+  "cold": {
+    "p50": 27.88,
+    "p95": 30.62,
+    "min": 24.75,
+    "max": 34.53,
+    "mean": 28.15
+  },
+  "warm": {
+    "p50": 19.85,
+    "p95": 21.7,
+    "min": 18.58,
+    "max": 22.28,
+    "mean": 19.99
+  },
+  "verdict": "PASS"
+}

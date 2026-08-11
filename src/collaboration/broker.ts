@@ -210,15 +210,30 @@ export class HandoffBroker {
     }
 
     // ── accepted→running（executor lease；§10.2） ───────────────────────
+    // spawn 已成功但 accepted→running 可合法失败：并发 sweep 已将超 TTL 的
+    // accepted 转 cancelled(expired)（转换表允许 accepted→cancelled，此处
+    // 抛 HandoffTransitionError），或锁等待超时抛 HandoffLockTimeoutError。
+    // 任一情况都必须强制回收已 spawn 的子进程，否则它带着任务文件（可能含
+    // writeGrant 解锁的写工具）继续写目标 workspace 且无任何回收路径。
     const leaseTtlMs = this.deps.config.leaseTtlMs;
-    store.transition(handoffId, "running", {
-      executor: {
-        pid: handle.pid,
-        host: this.hostname,
-        startedAt: nowSingaporeIso(this.clock()),
-        leaseExpiresAt: nowSingaporeIso(this.clock() + leaseTtlMs),
-      },
-    });
+    try {
+      store.transition(handoffId, "running", {
+        executor: {
+          pid: handle.pid,
+          host: this.hostname,
+          startedAt: nowSingaporeIso(this.clock()),
+          leaseExpiresAt: nowSingaporeIso(this.clock() + leaseTtlMs),
+        },
+      });
+    } catch (error) {
+      this.audit("handoff-running-transition-failed", { handoffId, error: String(error) });
+      try {
+        await handle.kill();
+      } catch (killError) {
+        this.audit("handoff-orphan-kill-failed", { handoffId, error: String(killError) });
+      }
+      throw error;
+    }
     const renewTimer = setInterval(
       () => {
         try {

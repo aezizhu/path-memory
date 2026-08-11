@@ -1,0 +1,22 @@
+boundary.storageRoot = /Users/aezi/.pi/agent/workspace-memory
+boundary.targetWorkspaceRoot = /private/tmp/target-project
+boundary.agentDirs = [ '/Users/aezi/.pi' ]
+
+-- decideChildRead tilde --
+canonical: /private/tmp/target-project/~/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md
+{"allow":true}
+
+-- decideChildRead abs (equivalent) --
+canonical: /Users/aezi/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md
+{"allow":false,"reason":"handoff 子进程禁止读取中央存储中 master/ 与目标 workspace 之外的路径（§10.3 第 1 层）","attemptedPath":"/Users/aezi/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md"}
+
+-- decideChildRead @abs --
+canonical: /private/tmp/target-project/@/Users/aezi/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md
+{"allow":true}
+
+-- checkReferences tilde --
+[{"kind":"inside","reference":"~/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md","canonical":"/private/tmp/target-project/~/.pi/agent/workspace-memory/workspaces/other-uuid/MEMORY.md"}]
+
+-- decideChildWrite tilde into agent-home --
+canonical: /private/tmp/target-project/~/.pi/agent/settings.json
+{"allow":true}

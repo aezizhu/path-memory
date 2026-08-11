@@ -26,6 +26,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { MasterStore } from "../../src/core/services/master-store.js";
 import { MEMORY_COMMANDS } from "../../src/adapters/pi/commands.js";
+import { resolvePiBinary } from "../helpers/pi-bin.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE_ROOT = path.resolve(HERE, "..", "..");
@@ -43,8 +44,11 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 const MASTER_MARKER = "SANDBOX-MASTER-MARKER-S6";
 
+// 目标版本 pi（跳过仓库 node_modules/.bin 的 devDependency pi，AC-18）。
+const PI_BIN = resolvePiBinary();
+
 function piAvailable(): boolean {
-  const probe = spawnSync("pi", ["--version"], { encoding: "utf-8" });
+  const probe = spawnSync(PI_BIN, ["--version"], { encoding: "utf-8" });
   return probe.status === 0;
 }
 
@@ -67,7 +71,7 @@ function runPi(label: string, extraArgs: string[]): SmokeRun {
     fs.rmSync(dumpBase + suffix, { force: true });
   }
   const result = spawnSync(
-    "pi",
+    PI_BIN,
     [...extraArgs, "-e", ENTRY, "-e", DUMP_EXT, "--no-session", "-p", "reply with exactly: OK"],
     {
       cwd: WS_A,

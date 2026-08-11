@@ -1,0 +1,32 @@
+# High/Critical findings fix — verification (Asia/Singapore 2026-08-11 23:48:10 +0800)
+host: Daniel.local  platform: darwin  node: v22.23.2
+
+== npm run check ==
+> tsc --noEmit
+
+
+== npm test (unit) ==
+All 28 test files passed (tests/unit)
+
+== npm run test:security ==
+All 5 test files passed (tests/security)
+
+== npm run test:concurrency ==
+All 2 test files passed (tests/concurrency)
+
+== npm run test:integration (broker touched) ==
+All 5 test files passed (tests/integration)
+
+== targeted regression files ==
+boundary:
+# tests 12
+# pass 12
+# fail 0
+broker:
+# tests 12
+# pass 12
+# fail 0
+concurrency:
+# tests 5
+# pass 5
+# fail 0

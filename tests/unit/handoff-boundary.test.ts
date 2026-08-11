@@ -121,6 +121,134 @@ describe("handoff 子进程数据边界（§10.3 第 1/2 层）", () => {
     }
   });
 
+  // ── 回归：路径变体绕过（大小写／~／@／相对路径），对齐 Pi 工具解析语义 ──
+
+  /** 在 <home>/.pi/agent/workspace-memory 下搭中央存储，boundary 用同一 home。 */
+  function setupTildeHome() {
+    const { root } = makeSandbox("wsm-boundary-variant-");
+    const home = path.join(root, "home");
+    const storage = path.join(home, ".pi", "agent", "workspace-memory");
+    const targetRoot = path.join(root, "projects", "B");
+    const agentHome = path.join(root, "agent-home");
+    fs.mkdirSync(targetRoot, { recursive: true });
+    fs.mkdirSync(path.join(storage, "master"), { recursive: true });
+    fs.mkdirSync(path.join(storage, "workspaces", WS_A), { recursive: true });
+    fs.mkdirSync(path.join(storage, "workspaces", WS_B), { recursive: true });
+    fs.mkdirSync(agentHome, { recursive: true });
+    fs.writeFileSync(path.join(storage, "workspaces", WS_A, "MEMORY.md"), "VICTIM PRIVATE MEMORY\n");
+    const boundary = buildBoundary({
+      storageRoot: storage,
+      targetWorkspaceRoot: targetRoot,
+      targetWorkspaceId: WS_B,
+      agentDir: agentHome,
+      home,
+    });
+    return { root, home, storage, targetRoot, agentHome, boundary };
+  }
+
+  /** 文件系统是否大小写不敏感（macOS 默认）：仅此时大小写变体绕过可复现。 */
+  function isCaseInsensitiveFs(dir: string): boolean {
+    const probe = path.join(dir, "CaseProbe.tmp");
+    fs.writeFileSync(probe, "x");
+    try {
+      return fs.existsSync(path.join(dir, "caseprobe.tmp"));
+    } finally {
+      fs.rmSync(probe, { force: true });
+    }
+  }
+
+  it("读：`~` / `@` 路径按 Pi 语义展开后与绝对路径判定一致（FR-29／AC-22）", () => {
+    const { root, boundary } = setupTildeHome();
+    try {
+      const cwd = boundary.targetWorkspaceRoot;
+      const tilde = `~/.pi/agent/workspace-memory/workspaces/${WS_A}/MEMORY.md`;
+      const abs = path.join(boundary.storageRoot, "workspaces", WS_A, "MEMORY.md");
+      // 三种写法必须一致地被拒（历史上 ~ / @ 被算成 cwd 下相对路径而放行）。
+      assert.ok(!decideChildRead(boundary, tilde, cwd).allow, "~ 变体必须拒绝");
+      assert.ok(!decideChildRead(boundary, `@${abs}`, cwd).allow, "@ 变体必须拒绝");
+      assert.ok(!decideChildRead(boundary, abs, cwd).allow, "绝对路径必须拒绝");
+      // 目标自身与 master 仍放行（未过度收紧）。
+      assert.ok(
+        decideChildRead(boundary, `~/.pi/agent/workspace-memory/workspaces/${WS_B}/MEMORY.md`, cwd)
+          .allow,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("写：`~` 指向 agent-home（~/.pi）被拒绝", () => {
+    const { root, boundary } = setupTildeHome();
+    try {
+      const cwd = boundary.targetWorkspaceRoot;
+      assert.ok(!decideChildWrite(boundary, "~/.pi/agent/settings.json", cwd).allow);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("references：`~` 指向中央存储归 forbidden，不被误判为 inside", () => {
+    const { root, boundary } = setupTildeHome();
+    try {
+      const checks = checkReferences(boundary, [
+        `~/.pi/agent/workspace-memory/workspaces/${WS_A}/MEMORY.md`,
+      ]);
+      assert.equal(checks[0]!.kind, "forbidden");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("读：大小写变体路径在大小写不敏感 FS 上仍被拒绝（macOS 绕过回归）", () => {
+    const { root, storage, boundary } = setupTildeHome();
+    try {
+      if (!isCaseInsensitiveFs(root)) return; // 大小写敏感 FS 上该变体是另一路径，不适用
+      const cwd = boundary.targetWorkspaceRoot;
+      // 把某祖先目录名大小写翻转：workspace-memory → Workspace-Memory。
+      const variant = path
+        .join(storage, "workspaces", WS_A, "MEMORY.md")
+        .replace("workspace-memory", "Workspace-Memory");
+      const decision = decideChildRead(boundary, variant, cwd);
+      assert.ok(!decision.allow, "大小写变体路径必须被 native realpath 归一化后拒绝");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bash：相对路径引用中央存储／agent-home 被拒绝（cwd=目标 workspace root）", () => {
+    const { root, storage, agentHome, targetRoot, boundary } = setupTildeHome();
+    try {
+      // 目标 workspace root 相对中央存储的层级：cwd → storage/workspaces/A/MEMORY.md
+      const relCentral = path.relative(
+        targetRoot,
+        path.join(storage, "workspaces", WS_A, "MEMORY.md"),
+      );
+      const relAgent = path.relative(targetRoot, path.join(agentHome, "settings.json"));
+      assert.ok(!decideChildBash(boundary, `cat ${relCentral}`).allow, "相对路径读中央存储必须拒绝");
+      assert.ok(!decideChildBash(boundary, `cat ${relAgent}`).allow, "相对路径读 agent-home 必须拒绝");
+      // $HOME 展开由 shell 完成，但文本含 /.pi/ 子串命中原始扫描。
+      assert.ok(!decideChildBash(boundary, "cat $HOME/.pi/agent/settings.json").allow);
+      // 无关命令放行。
+      assert.ok(decideChildBash(boundary, "ls -la && npm test").allow);
+      assert.ok(decideChildBash(boundary, "cat ./src/index.ts").allow);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bash：大小写变体绝对路径在大小写不敏感 FS 上被拒绝", () => {
+    const { root, storage, boundary } = setupTildeHome();
+    try {
+      if (!isCaseInsensitiveFs(root)) return;
+      const variant = path
+        .join(storage, "workspaces", WS_A, "MEMORY.md")
+        .replace("workspace-memory", "Workspace-Memory");
+      assert.ok(!decideChildBash(boundary, `cat ${variant}`).allow);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("references 分类：inside／escape／forbidden（§10.3 第 2 层）", () => {
     const { root, storage, targetRoot, boundary } = setup();
     try {

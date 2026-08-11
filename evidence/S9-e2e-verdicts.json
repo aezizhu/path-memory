@@ -1,0 +1,89 @@
+{
+  "suite": "§9.5 user-perspective E2E",
+  "piBinary": "/Users/aezi/.local/bin/pi",
+  "piVersion": "0.84.1",
+  "at": "2026-08-11T23:54:52.447+08:00",
+  "sandbox": "/Users/aezi/Desktop/Pi工作区记忆系统/source/tmp/sandbox-s9",
+  "total": 13,
+  "passed": 13,
+  "verdicts": [
+    {
+      "scenario": 1,
+      "title": "首次进入 A 自动建 Agent，A 内零新记忆文件",
+      "verdict": "PASS",
+      "detail": "{\"workspaceId\":\"e225b470-d931-4ed5-8d53-770e7de4b7dd\",\"wsAFiles\":[\"README.md\"]}"
+    },
+    {
+      "scenario": 2,
+      "title": "A 能读取 Master（M1 注入并可回答）",
+      "verdict": "PASS",
+      "detail": "{\"answer\":\"CTX-HIT:master-m1\"}"
+    },
+    {
+      "scenario": 3,
+      "title": "A 写 A1，重启后仍能读取",
+      "verdict": "PASS",
+      "detail": "{\"searchHits\":1}"
+    },
+    {
+      "scenario": 4,
+      "title": "B 能读取 Master，但不能读取 A1",
+      "verdict": "PASS",
+      "detail": "{\"workspaceIdB\":\"37a33708-1f6e-4c5f-bd06-344f815c9513\"}"
+    },
+    {
+      "scenario": 5,
+      "title": "B 写 B1，A 不能读取",
+      "verdict": "PASS",
+      "detail": "{}"
+    },
+    {
+      "scenario": 6,
+      "title": "Master promote 未确认时 hash 不变",
+      "verdict": "PASS",
+      "detail": "{\"proposalId\":\"p-1786463686299-b019b847\",\"promoteOutcome\":\"denied\",\"promoteIsError\":true,\"masterRevision\":1}"
+    },
+    {
+      "scenario": 7,
+      "title": "A handoff 到 B，B 只收到最小任务包",
+      "verdict": "PASS",
+      "detail": "{\"handoffId\":\"ab167117-8cfb-4d89-bca5-92eb63649ae6\",\"fromA\":\"e225b470-d931-4ed5-8d53-770e7de4b7dd\",\"toB\":\"37a33708-1f6e-4c5f-bd06-344f815c9513\"}"
+    },
+    {
+      "scenario": 8,
+      "title": "footer、doctor 和模型回答的 workspace ID 一致",
+      "verdict": "PASS",
+      "detail": "{\"workspaceId\":\"e225b470-d931-4ed5-8d53-770e7de4b7dd\",\"agentName\":\"ws-A\"}"
+    },
+    {
+      "scenario": 9,
+      "title": "disable extension 后 Pi 正常",
+      "verdict": "PASS",
+      "detail": "{\"tools\":4}"
+    },
+    {
+      "scenario": 10,
+      "title": "restore extension 后完整重启并恢复记忆",
+      "verdict": "PASS",
+      "detail": "{\"searchHits\":1}"
+    },
+    {
+      "scenario": 11,
+      "title": "Master M2 在 A、B 新 session 生效且零复制",
+      "verdict": "PASS",
+      "detail": "{\"revisionBefore\":1,\"revisionAfter\":2}"
+    },
+    {
+      "scenario": 12,
+      "title": "记忆目录只读时 write 返回 isError",
+      "verdict": "PASS",
+      "detail": "{\"errorShown\":true}"
+    },
+    {
+      "scenario": 13,
+      "title": "handoff 子进程读取 A 私有记忆失败并留审计",
+      "verdict": "PASS",
+      "detail": "{\"deniedAuditLines\":1}"
+    }
+  ]
+}

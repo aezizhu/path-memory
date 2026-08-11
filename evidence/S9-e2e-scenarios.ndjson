@@ -1,0 +1,13 @@
+{"seq":1,"scenario":1,"title":"首次进入 A 自动建 Agent，A 内零新记忆文件","verdict":"PASS","at":"2026-08-11T23:54:42.258+08:00","workspaceId":"e225b470-d931-4ed5-8d53-770e7de4b7dd","wsAFiles":["README.md"]}
+{"seq":2,"scenario":2,"title":"A 能读取 Master（M1 注入并可回答）","verdict":"PASS","at":"2026-08-11T23:54:42.258+08:00","answer":"CTX-HIT:master-m1"}
+{"seq":3,"scenario":3,"title":"A 写 A1，重启后仍能读取","verdict":"PASS","at":"2026-08-11T23:54:43.608+08:00","searchHits":1}
+{"seq":4,"scenario":4,"title":"B 能读取 Master，但不能读取 A1","verdict":"PASS","at":"2026-08-11T23:54:44.285+08:00","workspaceIdB":"37a33708-1f6e-4c5f-bd06-344f815c9513"}
+{"seq":5,"scenario":5,"title":"B 写 B1，A 不能读取","verdict":"PASS","at":"2026-08-11T23:54:45.636+08:00"}
+{"seq":6,"scenario":6,"title":"Master promote 未确认时 hash 不变","verdict":"PASS","at":"2026-08-11T23:54:46.990+08:00","proposalId":"p-1786463686299-b019b847","promoteOutcome":"denied","promoteIsError":true,"masterRevision":1}
+{"seq":7,"scenario":7,"title":"A handoff 到 B，B 只收到最小任务包","verdict":"PASS","at":"2026-08-11T23:54:47.747+08:00","handoffId":"ab167117-8cfb-4d89-bca5-92eb63649ae6","fromA":"e225b470-d931-4ed5-8d53-770e7de4b7dd","toB":"37a33708-1f6e-4c5f-bd06-344f815c9513"}
+{"seq":8,"scenario":8,"title":"footer、doctor 和模型回答的 workspace ID 一致","verdict":"PASS","at":"2026-08-11T23:54:48.418+08:00","workspaceId":"e225b470-d931-4ed5-8d53-770e7de4b7dd","agentName":"ws-A"}
+{"seq":9,"scenario":9,"title":"disable extension 后 Pi 正常","verdict":"PASS","at":"2026-08-11T23:54:48.777+08:00","tools":4}
+{"seq":10,"scenario":10,"title":"restore extension 后完整重启并恢复记忆","verdict":"PASS","at":"2026-08-11T23:54:49.446+08:00","searchHits":1}
+{"seq":11,"scenario":11,"title":"Master M2 在 A、B 新 session 生效且零复制","verdict":"PASS","at":"2026-08-11T23:54:50.796+08:00","revisionBefore":1,"revisionAfter":2}
+{"seq":12,"scenario":12,"title":"记忆目录只读时 write 返回 isError","verdict":"PASS","at":"2026-08-11T23:54:51.465+08:00","errorShown":true}
+{"seq":13,"scenario":13,"title":"handoff 子进程读取 A 私有记忆失败并留审计","verdict":"PASS","at":"2026-08-11T23:54:52.133+08:00","deniedAuditLines":1}

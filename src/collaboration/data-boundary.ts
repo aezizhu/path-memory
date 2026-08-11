@@ -9,9 +9,9 @@
  *    逐条批准；指向 storageRoot 或 `~/.pi` 的引用无条件拒绝。
  * 3. 回传校验：见 report-back.ts（result 按 reportBack 声明校验）。
  */
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { canonicalStoragePathSync } from "../storage/canonical-storage-path.js";
 
 /** 路径 P 是否位于 root 内（含 root 自身；先解析为绝对路径）。 */
 function isInside(target: string, root: string): boolean {
@@ -20,23 +20,36 @@ function isInside(target: string, root: string): boolean {
 }
 
 /**
- * realpath 规范化：存在的路径取 realpath（吃掉 symlink 逃逸）；
- * 不存在的路径规范化其最深存在祖先，再拼回剩余段（写目标可能未创建）。
+ * 按 Pi 工具的路径语义（dist/utils/paths.js normalizePath，expandTilde 默认 true、
+ * stripAtPrefix）预处理输入字符串：剥离前导 `@`、展开 `~`／`~/`→homedir，
+ * 再按 cwd 解析为绝对路径。guard 的判定必须与 Pi 实际执行路径逐字节对齐，
+ * 否则 `~`／`@`／相对路径变体会产生边界绕过（FR-29／AC-22）。
  */
-export function canonicalizeForBoundary(inputPath: string, cwd: string): string {
-  const absolute = path.isAbsolute(inputPath) ? inputPath : path.resolve(cwd, inputPath);
-  let existing = absolute;
-  let suffix = "";
-  for (;;) {
-    try {
-      return path.join(fs.realpathSync(existing), suffix);
-    } catch {
-      const parent = path.dirname(existing);
-      if (parent === existing) return absolute;
-      suffix = path.join(path.basename(existing), suffix);
-      existing = parent;
-    }
+function normalizeLikePi(inputPath: string, cwd: string, home: string): string {
+  let s = inputPath;
+  if (s.startsWith("@")) s = s.slice(1);
+  if (s === "~") {
+    s = home;
+  } else if (s.startsWith("~/") || (process.platform === "win32" && s.startsWith("~\\"))) {
+    s = path.join(home, s.slice(2));
   }
+  return path.isAbsolute(s) ? path.resolve(s) : path.resolve(cwd, s);
+}
+
+/**
+ * 边界判定用规范化：先按 Pi 语义展开 `@`／`~`，再用 canonicalStoragePathSync
+ * （fs.realpathSync.native，同时归一化 symlink 逃逸与大小写不敏感文件系统上的
+ * 大小写——macOS 上非-native realpathSync 不归一化大小写，是历史绕过根因），
+ * 使 guard 与 Pi 内建工具对同一字符串解析严格一致。不存在的写目标由
+ * canonicalStoragePathSync 归一化其最深存在祖先后拼回剩余段。
+ * 无法规范化（ELOOP／EACCES 等）时抛错，由调用方 fail-closed 处理。
+ */
+export function canonicalizeForBoundary(
+  inputPath: string,
+  cwd: string,
+  home: string = os.homedir(),
+): string {
+  return canonicalStoragePathSync(normalizeLikePi(inputPath, cwd, home));
 }
 
 export interface HandoffBoundary {
@@ -50,6 +63,8 @@ export interface HandoffBoundary {
   readonly targetWorkspaceId: string;
   /** 敏感根的原始（未 realpath）形态：bash 命令文本扫描同时匹配两种写法。 */
   readonly rawSensitiveRoots: readonly string[];
+  /** `~` 展开所用 homedir：判定必须与 Pi 工具（子进程 homedir）一致地展开。 */
+  readonly home: string;
 }
 
 export function buildBoundary(options: {
@@ -63,11 +78,12 @@ export function buildBoundary(options: {
   const agentDirs = [path.join(home, ".pi")];
   if (options.agentDir) agentDirs.push(path.resolve(options.agentDir));
   return {
-    storageRoot: canonicalizeForBoundary(options.storageRoot, "/"),
-    agentDirs: agentDirs.map((d) => canonicalizeForBoundary(d, "/")),
-    targetWorkspaceRoot: canonicalizeForBoundary(options.targetWorkspaceRoot, "/"),
+    storageRoot: canonicalizeForBoundary(options.storageRoot, "/", home),
+    agentDirs: agentDirs.map((d) => canonicalizeForBoundary(d, "/", home)),
+    targetWorkspaceRoot: canonicalizeForBoundary(options.targetWorkspaceRoot, "/", home),
     targetWorkspaceId: options.targetWorkspaceId,
     rawSensitiveRoots: [path.resolve(options.storageRoot), ...agentDirs.map((d) => path.resolve(d))],
+    home,
   };
 }
 
@@ -77,7 +93,17 @@ export type BoundaryDecision =
 
 /** 读路径判定（read／grep／find／ls）。 */
 export function decideChildRead(boundary: HandoffBoundary, inputPath: string, cwd: string): BoundaryDecision {
-  const target = canonicalizeForBoundary(inputPath, cwd);
+  let target: string;
+  try {
+    target = canonicalizeForBoundary(inputPath, cwd, boundary.home);
+  } catch (error) {
+    // 规范化失败（ELOOP／EACCES 等）无法证明目标不在敏感区 → fail-closed 拒绝。
+    return {
+      allow: false,
+      reason: `路径规范化失败，无法证明不越界，fail-closed 拒绝（${String(error)}）`,
+      attemptedPath: inputPath,
+    };
+  }
   if (isInside(target, boundary.storageRoot)) {
     const masterDir = path.join(boundary.storageRoot, "master");
     const ownWorkspaceDir = path.join(boundary.storageRoot, "workspaces", boundary.targetWorkspaceId);
@@ -104,7 +130,16 @@ export function decideChildRead(boundary: HandoffBoundary, inputPath: string, cw
 
 /** 写路径判定（write／edit）：中央存储与 agent-home 一律拒绝；仅目标项目内允许。 */
 export function decideChildWrite(boundary: HandoffBoundary, inputPath: string, cwd: string): BoundaryDecision {
-  const target = canonicalizeForBoundary(inputPath, cwd);
+  let target: string;
+  try {
+    target = canonicalizeForBoundary(inputPath, cwd, boundary.home);
+  } catch (error) {
+    return {
+      allow: false,
+      reason: `路径规范化失败，无法证明写目标在允许范围内，fail-closed 拒绝（${String(error)}）`,
+      attemptedPath: inputPath,
+    };
+  }
   if (isInside(target, boundary.storageRoot)) {
     return {
       allow: false,
@@ -131,21 +166,61 @@ export function decideChildWrite(boundary: HandoffBoundary, inputPath: string, c
   return { allow: true };
 }
 
-/** bash 命令粗粒度扫描：命令文本包含敏感根路径即拒绝（fail closed）。 */
+/**
+ * bash 命令粗粒度分词：按空白与常见 shell 分隔符切分并剥离引号，仅保留
+ * 「像路径」的 token（含 `/`、前导 `~`、`..` 或前导 `@`）供逐条规范化。
+ * 纯命令名／选项（cat、--flag）不含上述特征，跳过以免误判。
+ */
+function extractPathLikeTokens(command: string): string[] {
+  const tokens: string[] = [];
+  for (const raw of command.split(/[\s;|&<>()]+/)) {
+    const t = raw.replace(/^['"`]+/, "").replace(/['"`]+$/, "");
+    if (t.length === 0) continue;
+    if (t.includes("/") || t.startsWith("~") || t.includes("..") || t.startsWith("@")) {
+      tokens.push(t);
+    }
+  }
+  return tokens;
+}
+
+/**
+ * bash 命令边界扫描（fail-closed）。两道防线：
+ * (a) 原始子串匹配：命中敏感根的绝对／原始（未 realpath）形态直接拒绝；
+ * (b) 逐 token 规范化：展开 `~`／`@`、按子进程 cwd（目标 workspace root）
+ *     解析相对路径、native realpath 归一化大小写与 symlink 后判 isInside——
+ *     堵住相对路径（`cat ../../workspace-memory/...`）与大小写变体绕过。
+ */
 export function decideChildBash(boundary: HandoffBoundary, command: string): BoundaryDecision {
-  const sensitiveRoots = [
-    boundary.storageRoot,
-    ...boundary.agentDirs,
-    ...boundary.rawSensitiveRoots,
-    "/.pi/",
-  ];
-  for (const root of sensitiveRoots) {
+  const sensitiveRoots = [boundary.storageRoot, ...boundary.agentDirs];
+  const rawRoots = [...sensitiveRoots, ...boundary.rawSensitiveRoots, "/.pi/"];
+  for (const root of rawRoots) {
     if (root.length > 0 && command.includes(root)) {
       return {
         allow: false,
         reason: `bash 命令引用敏感路径（${root}）被 handoff 边界拒绝（§10.3 第 1 层）`,
         attemptedPath: root,
       };
+    }
+  }
+  for (const token of extractPathLikeTokens(command)) {
+    let canonical: string;
+    try {
+      canonical = canonicalizeForBoundary(token, boundary.targetWorkspaceRoot, boundary.home);
+    } catch {
+      return {
+        allow: false,
+        reason: `bash 命令路径参数无法规范化，fail-closed 拒绝（${token}）`,
+        attemptedPath: token,
+      };
+    }
+    for (const root of sensitiveRoots) {
+      if (isInside(canonical, root)) {
+        return {
+          allow: false,
+          reason: `bash 命令引用敏感路径（${token} → ${canonical}）被 handoff 边界拒绝（§10.3 第 1 层）`,
+          attemptedPath: canonical,
+        };
+      }
     }
   }
   return { allow: true };
@@ -174,7 +249,18 @@ export function checkReferences(
   references: readonly string[],
 ): ReferenceCheck[] {
   return references.map((reference) => {
-    const canonical = canonicalizeForBoundary(reference, boundary.targetWorkspaceRoot);
+    let canonical: string;
+    try {
+      canonical = canonicalizeForBoundary(reference, boundary.targetWorkspaceRoot, boundary.home);
+    } catch (error) {
+      // 无法规范化 → 无法证明在 workspace 内 → fail-closed 归 forbidden（不静默 inside）。
+      return {
+        kind: "forbidden" as const,
+        reference,
+        canonical: reference,
+        reason: `reference 路径规范化失败，fail-closed 拒绝（${String(error)}）`,
+      };
+    }
     if (isInside(canonical, boundary.storageRoot)) {
       return {
         kind: "forbidden" as const,

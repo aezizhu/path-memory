@@ -1,0 +1,38 @@
+== finding: stores never renew/isCurrentOwner while holding staleMs=30s locks ==
+
+-- all renew()/isCurrentOwner() call sites outside coordinator/tests:
+src/storage/sqlite/db.ts:806:    if (!active.coordinator.isCurrentOwner(active.key, active.token)) {
+
+-- staleMs defaults per store:
+src/collaboration/handoff-store.ts:181:    this.lockStaleMs = options.lockStaleMs ?? 30_000;
+src/collaboration/handoff-store.ts:192:        lease = this.locks.tryAcquire(key, { staleMs: this.lockStaleMs });
+src/core/services/workspace-store.ts:132:    this.lockStaleMs = options.lockStaleMs ?? 30_000;
+src/core/services/master-store.ts:121:    this.lockStaleMs = options.lockStaleMs ?? 30_000;
+src/storage/registry/registry-store.ts:186:    this.lockStaleMs = options.lockStaleMs ?? 30_000;
+
+-- workspace-store withWorkspaceLock (no renew, no fencing):
+  private withWorkspaceLock<T>(workspaceId: WorkspaceId, fn: () => T): T {
+    const lease = acquireLockWithWait(
+      this.locks,
+      workspaceLockKey(workspaceId),
+      this.lockWaitMs,
+      this.lockStaleMs,
+    );
+    try {
+      return fn();
+    } finally {
+      lease.release();
+    }
+  }
+
+-- write() publish steps after CAS check (lines 449-458):
+      const fileWrite = atomicWriteFileSync(filePath, request.content);
+      const writtenMtime = fs.statSync(filePath).mtimeMs;
+      const next: WorkspaceMeta = {
+        ...meta,
+        revision: meta.revision + 1,
+        hashes: { ...meta.hashes, [request.fileName]: fileWrite.sha256 },
+        mtimes: { ...(meta.mtimes ?? {}), [request.fileName]: writtenMtime },
+        updatedAt: nowSingaporeIso(epochMs),
+      };
+      const metaDurability = this.writeMetaLocked(next);

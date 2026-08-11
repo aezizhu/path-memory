@@ -1,0 +1,29 @@
+{
+  "evidence": {
+    "A0-acquired-per-handoff-lock": "PASS",
+    "A1-sweep-renamed-envelope-while-per-handoff-lock-held": "PASS",
+    "A2-sweep-did-not-block-on-per-handoff-lock": "PASS",
+    "A3-file-moved-pending-to-running": "PASS",
+    "A-elapsed-ms": 10,
+    "B0-renewLease-lock-held": "PASS",
+    "B1-renewLease-located-running-in-pending": "PASS",
+    "B4-duplicate-envelopes-exist": "PASS",
+    "B5-countRunning-inflated-to-2": "PASS",
+    "B6-transition-completed": "PASS",
+    "B7-terminal-has-completed-result": "PASS",
+    "B8-ghost-running-copy-survives": "PASS",
+    "B9-sweep-report": {
+      "repairedIndex": [],
+      "expired": [],
+      "orphaned": [
+        "hx-race-0001"
+      ]
+    },
+    "terminal-final-status": "failed",
+    "terminal-final-result": null,
+    "B9-ghost-reclaimed-as-orphan": "PASS",
+    "B10-completed-overwritten-by-failed": "PASS",
+    "B11-completed-result-lost": "PASS"
+  },
+  "verdict": "FINDING CONFIRMED (not refuted)"
+}
