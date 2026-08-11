@@ -41,8 +41,25 @@ node:test 断言级用例（含 subtests），以实测为准。
 
 | Upstream 路径（vendor/pi-hermes-memory/） | 本仓路径（src/…） | 改造摘要 | 引入阶段 |
 | --- | --- | --- | --- |
-| `src/store/atomic-lock-coordinator.ts` | — | （待移植：lease/WAL/fencing，增加 Registry/handoff lock key） | Phase 2+ |
-| `src/store/markdown-mutation-lock.ts` | — | （待移植：跨进程 Markdown mutation lock） | Phase 2+ |
-| `src/store/content-scanner.ts` | — | （待移植：injection/secret scanning，可配置规则） | Phase 5 |
+| `src/store/atomic-lock-coordinator.ts` | `src/storage/locks/atomic-lock-coordinator.ts` | 逐字节复制；仅 import 路径适配（`./sqlite-native.js` → `../sqlite/sqlite-native.js`）。Registry/handoff lock key 扩展留 Phase 3/7 | Phase 2 |
+| `src/store/markdown-mutation-lock.ts` | `src/storage/markdown/markdown-mutation-lock.ts` | 逐字节复制；仅 import 路径适配（→ `../locks/…`、`../canonical-storage-path.js`） | Phase 2 |
+| `src/store/content-scanner.ts` | `src/storage/markdown/content-scanner.ts` | 逐字节复制，零改动。可配置规则/false-positive 测试留 Phase 5 | Phase 2 |
+| `src/store/fts-query.ts` | `src/storage/sqlite/fts-query.ts` | 逐字节复制，零改动 | Phase 2 |
+| `src/store/db.ts` | `src/storage/sqlite/db.ts` | 逐字节复制；仅 import 路径适配（→ `../locks/…`、`../canonical-storage-path.js`） | Phase 2 |
+| `src/store/schema.ts` | `src/storage/sqlite/schema.ts` | 支撑依赖（db.ts 需要）：逐字节复制，零改动 | Phase 2 |
+| `src/store/sqlite-native.ts` | `src/storage/sqlite/sqlite-native.ts` | 支撑依赖（db.ts/lock coordinator 需要）：逐字节复制，零改动 | Phase 2 |
+| `src/store/canonical-storage-path.ts` | `src/storage/canonical-storage-path.ts` | 支撑依赖（mutation lock/db.ts 需要）：逐字节复制，零改动 | Phase 2 |
 | `src/project.ts` | — | （待改造：basename 身份 → UUID Registry/canonical path） | Phase 3 |
-| `src/index.ts` | — | （待拆分：host-neutral core 与 PiHostAdapter） | Phase 2/6 |
+| `src/index.ts` | — | （待拆分：host-neutral core 与 PiHostAdapter；Phase 2 已建 `src/core/{domain,ports}` 六 ports，PiHostAdapter 留 Phase 6） | Phase 2/6 |
+
+### 配套测试映射（Phase 2）
+
+| Upstream 测试（vendor/pi-hermes-memory/tests/store/） | 本仓路径（tests/unit/storage/…） | 本地改动 |
+| --- | --- | --- |
+| `atomic-lock-coordinator.test.ts` | `locks/atomic-lock-coordinator.test.ts` | 仅 import/moduleUrl 路径适配 |
+| `markdown-mutation-lock.test.ts` | `markdown/markdown-mutation-lock.test.ts` | 仅 import 路径适配 |
+| `content-scanner.test.ts` | `markdown/content-scanner.test.ts` | 仅 import 路径适配 |
+| `db.test.ts` | `sqlite/db.test.ts` | import 路径适配；3 处 `db.pragma(...)` → `db.pragma!(...)`（上游 tsc 仅覆盖 src/，本仓 tsconfig 连测试一起 strict 检查，`pragma` 为可选成员） |
+| （无独立上游测试） | `sqlite/fts-query.test.ts` | 本仓新增：上游对 fts-query.ts 的覆盖内嵌于未移植的 sqlite-memory-store/session-search 测试，此文件为移植后补齐的直接覆盖（含真实 FTS5 表验证） |
+
+S2 验证证据：`evidence/S2-check.txt`（tsc exit=0）、`evidence/S2-npm-test.txt`（9 个测试文件、150 pass/0 fail，exit=0）。
