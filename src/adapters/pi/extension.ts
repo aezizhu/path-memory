@@ -22,6 +22,13 @@ import { resolvePiStorageRoot } from "./storage-root.js";
 import { PiConfirmation, PiContextHolder, PiHostContext, PiStatus } from "./pi-ports.js";
 import { registerWorkspaceMemoryTool } from "./workspace-memory-tool.js";
 import { registerMemoryCommands } from "./commands.js";
+import {
+  buildChildTaskOverlay,
+  detectHandoffChild,
+  enforceChildWorkspaceBinding,
+  readChildTaskPacket,
+  registerHandoffChildGuard,
+} from "./handoff-child.js";
 
 export default function workspaceMemoryExtension(pi: ExtensionAPI): void {
   const holder = new PiContextHolder();
@@ -29,6 +36,8 @@ export default function workspaceMemoryExtension(pi: ExtensionAPI): void {
   const confirmation = new PiConfirmation(holder);
   const status = new PiStatus(holder);
   let runtime: WorkspaceMemoryRuntime | null = null;
+  /** handoff 子进程模式下待注入的任务包（§10.3：正文经 0600 文件传递）。 */
+  let childTaskPacket: string | null = null;
 
   const getRuntime = (): WorkspaceMemoryRuntime | null => runtime;
 
@@ -36,6 +45,8 @@ export default function workspaceMemoryExtension(pi: ExtensionAPI): void {
   // runtime（/reload、/new、/resume、/fork 后自然指向重建实例）。
   registerWorkspaceMemoryTool(pi, { getRuntime });
   registerMemoryCommands(pi, { getRuntime, confirmationPort: confirmation });
+  // 工具层路径拒绝（三层数据边界第 1 层／AC-22）：仅 handoff 子进程生效。
+  registerHandoffChildGuard(pi, { getRuntime });
 
   pi.on("session_start", async (event, ctx) => {
     holder.bind(ctx);
@@ -47,6 +58,13 @@ export default function workspaceMemoryExtension(pi: ExtensionAPI): void {
       host: hostContext,
       confirmation,
     });
+    // handoff 子进程：先校验目标绑定（失配立即退出，§10.3／工作项 11），
+    // 再读取任务文件供 before_agent_start 注入。
+    const child = detectHandoffChild(process.env);
+    if (child) {
+      if (!enforceChildWorkspaceBinding(runtime, child)) return;
+      childTaskPacket = readChildTaskPacket(child);
+    }
     const snapshot = runtime.statusSnapshot();
     status.updateStatus(snapshot);
     if (!runtime.available) {
@@ -66,8 +84,10 @@ export default function workspaceMemoryExtension(pi: ExtensionAPI): void {
     runtime.lastUserPrompt = event.prompt;
     try {
       const overlay = runtime.overlayForTurn(event.prompt, { isSessionStart: false });
+      // handoff 子进程：任务正文注入本会话上下文（模型不读任务文件，§10.3）。
+      const taskSection = childTaskPacket ? `\n\n${buildChildTaskOverlay(childTaskPacket)}` : "";
       // 追加，不替换（§6.6 关键约束）。
-      return { systemPrompt: `${event.systemPrompt}\n\n${overlay.text}` };
+      return { systemPrompt: `${event.systemPrompt}\n\n${overlay.text}${taskSection}` };
     } catch (error) {
       // 组装失败也不得静默：注入显式 degraded 声明（不伪造"已记住"）。
       return {

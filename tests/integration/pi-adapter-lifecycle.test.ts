@@ -323,14 +323,18 @@ describe("PiHostAdapter 生命周期（进程内集成）", () => {
     );
   });
 
-  it("协作命令占位：不执行任何操作并明确说明 Phase 7", async () => {
+  it("协作命令已实装（Phase 7）：不再是占位，/memory-agents 输出公开 profile", async () => {
     const tui = makeFakeCtx({ cwd: WS_A, mode: "tui" });
     await pi.emitSessionStart(tui.ctx, "resume");
-    for (const name of ["memory-agents", "memory-handoff", "memory-inbox"]) {
-      await pi.runCommand(name, "", tui.ctx);
-    }
-    const phase7Notes = tui.record.notifications.filter((n) => n.message.includes("Phase 7"));
-    assert.equal(phase7Notes.length, 3);
+    pi.sentMessages.length = 0;
+    await pi.runCommand("memory-agents", "", tui.ctx);
+    const output = pi.sentMessages.map((m) => m.content).join("\n");
+    assert.ok(output.includes("/memory-agents"), "/memory-agents 必须输出公开 Agent 目录");
+    // 占位提示不复存在（协作面完整交付细节由 tests/*/handoff-*.test.ts 覆盖）。
+    const placeholderNotes = tui.record.notifications.filter((n) =>
+      n.message.includes("本阶段未启用"),
+    );
+    assert.equal(placeholderNotes.length, 0);
   });
 
   it("错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆", async () => {

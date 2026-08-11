@@ -2,9 +2,13 @@
  * `workspace_memory` 工具（02-架构方案 §6.9，03-完整开发计划 Phase 6
  * 工作项 5／9）。
  *
- * 本阶段注册 12 个非协作动作：status、initialize、read、list、search、
- * write、propose、promote、forget、restore、export、doctor；协作动作
- * （agents、handoff、inbox）延至 Phase 7。
+ * 注册全部 15 个动作：12 个非协作动作（status、initialize、read、list、
+ * search、write、propose、promote、forget、restore、export、doctor）＋
+ * Phase 7 协作动作（agents、handoff、inbox，02-架构方案 §10）。
+ *
+ * 协作动作契约（§10.5／§10.6）：工具面（模型自主／子进程发起）创建的
+ * handoff 一律落 pending，执行（accepted）必须由用户经 /memory-inbox 或
+ * /memory-handoff 确认触发；envelope 仅 from／to workspace 可读（§6.8）。
  *
  * 返回契约（§6.9）：workspace ID、实际层级、revision、文件或记录 ID、
  * 写后回读是否成功、durability、是否需用户确认；错误时 isError（以
@@ -30,10 +34,13 @@ import type { WorkspaceMemoryRuntime } from "./runtime.js";
 import { promptRequestsPersistence } from "./runtime.js";
 import { buildDoctorReport } from "./doctor.js";
 import { ensureCentralConfig } from "./central-config.js";
+import { buildCollab, boundaryForTarget, listPublicAgents, resolveTargetWorkspace } from "./collab-wiring.js";
+import { detectHandoffChild } from "./handoff-child.js";
+import { createHandoff } from "../../collaboration/handoff-service.js";
 
 export const WORKSPACE_MEMORY_TOOL_NAME = "workspace_memory";
 
-/** S6 注册的非协作动作（agents／handoff／inbox 留 Phase 7）。 */
+/** S6 注册的非协作动作（协作动作单列于 COLLAB_ACTIONS）。 */
 export const NON_COLLAB_ACTIONS = [
   "status",
   "initialize",
@@ -49,10 +56,16 @@ export const NON_COLLAB_ACTIONS = [
   "doctor",
 ] as const;
 
+/** Phase 7 协作动作（§6.9 概念动作全集的协作子集）。 */
+export const COLLAB_ACTIONS = ["agents", "handoff", "inbox"] as const;
+
+/** 全量十五动作（Phase 7 Exit Gate：全量工具面）。 */
+export const ALL_ACTIONS = [...NON_COLLAB_ACTIONS, ...COLLAB_ACTIONS] as const;
+
 const parameters = Type.Object({
   action: Type.Union(
-    NON_COLLAB_ACTIONS.map((a) => Type.Literal(a)),
-    { description: "要执行的记忆动作（非协作集；agents/handoff/inbox 属 Phase 7）" },
+    ALL_ACTIONS.map((a) => Type.Literal(a)),
+    { description: "要执行的记忆动作（全量 15 动作，含协作 agents/handoff/inbox）" },
   ),
   layer: Type.Optional(
     Type.Union([Type.Literal("master"), Type.Literal("workspace"), Type.Literal("daily")], {
@@ -86,6 +99,23 @@ const parameters = Type.Object({
   targetPath: Type.Optional(Type.String({ description: "export 目标路径（canonicalize＋确认；禁写业务项目目录）" })),
   query: Type.Optional(Type.String({ description: "search 查询词" })),
   limit: Type.Optional(Type.Number({ description: "search 返回条数上限（默认 5）" })),
+  to: Type.Optional(
+    Type.String({ description: "handoff 目标：workspace UUID 或唯一公开 Agent 名称" }),
+  ),
+  task: Type.Optional(Type.String({ description: "handoff 任务正文（最小任务包）" })),
+  context: Type.Optional(Type.String({ description: "handoff 最小必要上下文摘要" })),
+  references: Type.Optional(
+    Type.Array(Type.String(), {
+      description: "handoff 参考文件路径（须位于目标 workspace root 内，broker realpath 校验）",
+    }),
+  ),
+  successCriteria: Type.Optional(
+    Type.Array(Type.String(), { description: "handoff success criteria（至少一条，结果逐条判定）" }),
+  ),
+  timeoutMs: Type.Optional(Type.Number({ description: "handoff 执行超时毫秒（缺省用配置值）" })),
+  handoffId: Type.Optional(
+    Type.String({ description: "handoff 查询：返回该 envelope 状态（仅 from/to workspace 可读）" }),
+  ),
 });
 
 type ToolParams = Static<typeof parameters>;
@@ -706,6 +736,151 @@ async function executeAction(params: ToolParams, wiring: ToolWiring): Promise<To
       return fromGovernance(action, runtime.workspaceId, params.layer ?? "effective", targetPath, result);
     }
 
+    case "agents": {
+      // §10.1／FR-12：只暴露公开投影字段，绝不含私有 memory 与 canonicalPath。
+      const agents = listPublicAgents(runtime);
+      return ok({
+        action,
+        workspaceId: runtime.workspaceId,
+        layer: null,
+        revision: null,
+        fileOrRecordId: null,
+        readBackVerified: false,
+        durability: null,
+        needsConfirmation: false,
+        outcome: "listed",
+        data: { agents },
+      });
+    }
+
+    case "handoff": {
+      const workspaceId = assertWorkspaceBound(runtime, action);
+      const { store, config } = buildCollab(runtime);
+
+      // 查询分支：envelope 仅 from／to workspace 及本机用户可读（§6.8）。
+      if (params.handoffId) {
+        const envelope = store.tryRead(params.handoffId);
+        if (!envelope) {
+          throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: params.handoffId, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "not-found", error: `handoff not found: ${params.handoffId}` });
+        }
+        if (!store.canReadEnvelope(envelope, workspaceId)) {
+          store.auditDenied("handoff-envelope-denied", {
+            handoffId: params.handoffId,
+            requester: workspaceId,
+          });
+          throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: params.handoffId, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "denied", error: "handoff envelope 仅 from/to workspace 可读（§6.8；已写审计）" });
+        }
+        return ok({
+          action,
+          workspaceId,
+          layer: null,
+          revision: null,
+          fileOrRecordId: envelope.handoffId,
+          readBackVerified: false,
+          durability: null,
+          needsConfirmation: false,
+          outcome: "read",
+          data: { envelope },
+        });
+      }
+
+      // 创建分支：工具面（模型自主／子进程发起）一律落 pending（§10.5）。
+      assertWritable(runtime, action);
+      const to = requireParam(params.to, "to", base);
+      const task = requireParam(params.task, "task", base);
+      const successCriteria = requireParam(params.successCriteria, "successCriteria", base);
+      const target = resolveTargetWorkspace(runtime, to);
+      if (!target.ok) {
+        throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "target-unknown", error: target.error });
+      }
+      // 嵌套委派：子进程内创建强制继承 parentId=当前 handoffId、depth+1（§10.5）。
+      const child = detectHandoffChild(process.env);
+      const creation = await createHandoff(
+        {
+          fromWorkspaceId: workspaceId as never,
+          toWorkspaceId: target.workspaceId,
+          task,
+          context: params.context ?? "",
+          references: params.references ?? [],
+          successCriteria,
+          ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
+          parentId: child ? child.handoffId : null,
+          depth: child ? child.depth + 1 : 0,
+        },
+        {
+          store,
+          config,
+          targetExists: (id) => runtime.registry!.load().workspaces[id] !== undefined,
+          boundary: boundaryForTarget(runtime, target.workspaceId),
+          // 工具面无交互确认路径：越界 reference 一律拒绝（fail closed）。
+        },
+      );
+      if (!creation.ok) {
+        throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: creation.rejection.code, error: creation.rejection.message });
+      }
+      return ok({
+        action,
+        workspaceId,
+        layer: null,
+        revision: null,
+        fileOrRecordId: creation.envelope.handoffId,
+        readBackVerified: true,
+        durability: "full",
+        needsConfirmation: true,
+        outcome: creation.deduplicated ? "deduplicated" : "handoff-pending",
+        data: {
+          handoffId: creation.envelope.handoffId,
+          status: creation.envelope.status,
+          idempotencyKey: creation.envelope.idempotencyKey,
+          depth: creation.envelope.depth,
+          parentId: creation.envelope.parentId,
+          note: "handoff 已落 pending；执行须由用户经 /memory-inbox 或 /memory-handoff 确认（§10.6）",
+        },
+      });
+    }
+
+    case "inbox": {
+      const workspaceId = assertWorkspaceBound(runtime, action);
+      const { store } = buildCollab(runtime);
+      // 任何进程都执行回收扫描（孤儿／TTL／派生索引修正，§10.5）。
+      const sweep = store.sweep();
+      const handoffs = store.list({ workspaceId });
+      const proposals = runtime.proposalStore
+        ? runtime.proposalStore.list(workspaceId as never, { status: "pending" })
+        : [];
+      return ok({
+        action,
+        workspaceId,
+        layer: null,
+        revision: null,
+        fileOrRecordId: null,
+        readBackVerified: false,
+        durability: null,
+        needsConfirmation: true,
+        outcome: "listed",
+        data: {
+          note: "接受执行（pending→accepted）仅可由用户经 /memory-inbox 命令确认触发",
+          sweep,
+          handoffs: handoffs.map((h) => ({
+            handoffId: h.handoffId,
+            status: h.status,
+            statusReason: h.statusReason,
+            fromWorkspaceId: h.fromWorkspaceId,
+            toWorkspaceId: h.toWorkspaceId,
+            createdAt: h.createdAt,
+            task: h.task.slice(0, 200),
+            depth: h.depth,
+          })),
+          proposals: proposals.map((p) => ({
+            proposalId: p.proposalId,
+            kind: p.kind,
+            title: p.title,
+            createdAt: p.createdAt,
+          })),
+        },
+      });
+    }
+
     case "doctor": {
       return ok({
         action,
@@ -747,7 +922,8 @@ export function registerWorkspaceMemoryTool(pi: ExtensionAPI, wiring: ToolWiring
     label: "Workspace Memory",
     description:
       "分层工作区记忆（Master 实时共享基线 + Workspace 私有 overlay）。" +
-      "非协作动作：status/initialize/read/list/search/write/propose/promote/forget/restore/export/doctor。" +
+      "动作：status/initialize/read/list/search/write/propose/promote/forget/restore/export/doctor" +
+      "＋协作 agents/handoff/inbox（handoff 创建仅落 pending，执行须用户确认）。" +
       "长期写入需要用户明确记忆意图或经确认的 proposal；模型自主学习请用 propose（或 write 落 daily 层）。" +
       "secret/credential 一律拒绝持久化。",
     promptSnippet: "读写当前工作区的分层长期记忆（写入受治理：确认/提案/审计）",

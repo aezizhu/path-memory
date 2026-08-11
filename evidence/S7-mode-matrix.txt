@@ -1,0 +1,28 @@
+# S7 模式矩阵证据（AC-18：全量 15 动作工具面 × Pi 三模式）
+验收时间（Asia/Singapore）: 2026-08-11 22:55:33 +0800
+pi --version: 0.84.1
+runner: tmp/sandbox-s7-matrix/run-matrix.ts（真实 pi 进程；PI_CODING_AGENT_DIR=沙箱 agent-home）
+
+sandbox agent home: /Users/aezi/Desktop/Pi工作区记忆系统/source/tmp/sandbox-s7-matrix/agent-home
+真实 ~/.pi/agent/workspace-memory 运行前存在: false
+
+── print 模式：pi -e <entry> -e <dump> --no-session -p …
+exit status: 1
+stderr(截断400): You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/. | 
+print: 工具 schema 含全部 15 动作: status, initialize, read, list, search, write, propose, promote, forget, restore, export, doctor, agents, handoff, inbox
+print: 命令面含全部 11 条 /memory-* 命令
+print: before_agent_start systemPrompt 注入面断言通过（47191 bytes）
+
+── json 模式：pi --mode json -e <entry> -e <dump> --no-session -p …
+exit status: 0
+stderr(截断400): 
+json: 工具 schema 含全部 15 动作: status, initialize, read, list, search, write, propose, promote, forget, restore, export, doctor, agents, handoff, inbox
+json: 命令面含全部 11 条 /memory-* 命令
+json: before_agent_start systemPrompt 注入面断言通过（47191 bytes）
+
+Registry 断言通过：canonicalPath=/Users/aezi/Desktop/Pi工作区记忆系统/source/tmp/sandbox-s7-matrix/ws-A
+护栏断言通过：真实 ~/.pi/agent/workspace-memory 未被创建
+
+S7 模式矩阵（print/json）全部断言通过；TUI 项留人工核查。
+
+run-matrix exit=0
