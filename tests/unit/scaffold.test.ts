@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 test("package entry exports PACKAGE_NAME", async () => {
   const mod = await import("../../src/index.js");
-  assert.equal(mod.PACKAGE_NAME, "pi-workspace-memory");
+  assert.equal(mod.PACKAGE_NAME, "path-memory");
 });
 
 test("better-sqlite3 native module loads and runs SQL", async () => {

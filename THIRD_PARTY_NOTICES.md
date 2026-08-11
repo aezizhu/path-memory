@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-本项目（pi-workspace-memory）复用并改造了以下第三方开源软件。完整上游源码 vendored 于
+本项目（path-memory）复用并改造了以下第三方开源软件。完整上游源码 vendored 于
 `vendor/pi-hermes-memory/`，后续被改造复用的文件映射见 `UPSTREAM.md`。
 
 ## pi-hermes-memory

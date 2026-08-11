@@ -1,5 +1,5 @@
 {
-  "name": "pi-workspace-memory",
+  "name": "path-memory",
   "version": "0.1.0",
   "description": "Pi 工作区记忆系统：中央存储、Master+Workspace overlay、稳定工作区身份与 handoff 协作（基于 pi-hermes-memory v0.9.4 改造）",
   "private": true,

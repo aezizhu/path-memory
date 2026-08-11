@@ -16,7 +16,7 @@ import type { WorkspaceMemoryRuntime } from "./runtime.js";
 import { centralConfigPath } from "./central-config.js";
 
 /** 扩展名与版本（与 package.json 同步；不 import 入口模块以避免环依赖）。 */
-export const EXTENSION_NAME = "pi-workspace-memory";
+export const EXTENSION_NAME = "path-memory";
 export const EXTENSION_VERSION = "0.1.0";
 
 function tail(value: string | null | undefined, keep = 96): string {
