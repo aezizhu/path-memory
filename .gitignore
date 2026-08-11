@@ -1,0 +1,13 @@
+node_modules/
+dist/
+tmp/
+*.log
+.DS_Store
+
+# vendored upstream 只保留源码，不提交其依赖与构建产物
+vendor/pi-hermes-memory/node_modules/
+vendor/pi-hermes-memory/dist/
+
+# evidence 保留最终 artifact，忽略中间产物
+evidence/*.tmp
+evidence/*.partial
