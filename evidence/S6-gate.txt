@@ -1,0 +1,141 @@
+# S6 Exit Gate 证据（Phase 6 — Pi v0.84.1 原生适配）
+生成时间（Asia/Singapore）：2026-08-11 22:08:41 +08:00
+pi --version：0.84.1
+
+## 1) npm run check
+
+> pi-workspace-memory@0.1.0 check
+> tsc --noEmit
+
+exit=0
+
+## 2) npm test（unit）
+# tests 3
+# pass 3
+# fail 0
+# tests 10
+# pass 10
+# fail 0
+# tests 15
+# pass 15
+# fail 0
+# tests 8
+# pass 8
+# fail 0
+# tests 9
+# pass 9
+# fail 0
+# tests 12
+# pass 12
+# fail 0
+# tests 4
+# pass 4
+# fail 0
+# tests 11
+# pass 11
+# fail 0
+# tests 9
+# pass 9
+# fail 0
+# tests 4
+# pass 4
+# fail 0
+# tests 10
+# pass 10
+# fail 0
+# tests 3
+# pass 3
+# fail 0
+# tests 6
+# pass 6
+# fail 0
+# tests 7
+# pass 7
+# fail 0
+# tests 15
+# pass 15
+# fail 0
+# tests 9
+# pass 9
+# fail 0
+# tests 13
+# pass 13
+# fail 0
+# tests 2
+# pass 2
+# fail 0
+# tests 13
+# pass 13
+# fail 0
+# tests 57
+# pass 57
+# fail 0
+# tests 1
+# pass 1
+# fail 0
+# tests 39
+# pass 39
+# fail 0
+# tests 14
+# pass 14
+# fail 0
+# tests 10
+# pass 10
+# fail 0
+All 24 test files passed (tests/unit)
+exit=
+npm test exit=0（All 24 files / 284 tests passed）
+
+## 3) npm run test:integration
+# tests 14
+# pass 14
+# fail 0
+# tests 3
+# pass 3
+# fail 0
+All 2 test files passed (tests/integration)
+npm run test:integration exit=0（2 files：lifecycle 14 + sandbox-smoke 3 = 17 tests）
+
+## 4) 回归：security / concurrency
+test:security exit=0（5 files）
+test:concurrency exit=0（1 file）
+
+## 5) 沙箱冒烟（真实 pi 进程；详见 S6-smoke-print.txt / S6-smoke-json.txt）
+- 调用形态：PI_CODING_AGENT_DIR=<sandbox>/agent-home pi -e <source>/src/index.ts -e <dump fixture> --no-session -p …（含 --mode json 变体）
+- bootstrap 硬断言：沙箱 agent dir ≠ ~/.pi/agent（测试 before 钩子断言）
+- 真实 system context 断言：before_agent_start 链式 systemPrompt 含 '# Workspace Memory Context'＋预置 Master 标记＋workspace UUID（dump 自 Pi 进程内落盘，47080 bytes）
+- 工具/命令注册断言：pi.getActiveTools() 含 workspace_memory；pi.getCommands() 含全部 11 条 /memory-* 命令
+- workspace 解析断言：沙箱 registry/workspaces.json 含 canonicalPath=ws-A
+- 真实 ~/.pi/agent/workspace-memory 未被创建（护栏断言通过）
+- 模型 API key：环境仅有 OPENAI_API_KEY 且无额度——print 模式模型调用失败（exit 1），json 模式 exit 0；注入面断言不依赖模型响应（before_agent_start 先于 provider 请求，实机验证），如实报告
+
+═══════════════════════════════════════════════
+# 独立验收（Phase Exit Gate 复核）
+验收时间（Asia/Singapore）：2026-08-11 22:12:09 +0800
+全部命令由独立验收者重新执行，结论只取退出码。
+
+## A) npm run check
+tsc --noEmit
+exit=0
+
+## B) npm test（tests/unit）
+All 24 test files passed (tests/unit)
+真实计数：tests=284 pass=284 fail=0
+exit=0
+
+## C) npm run test:integration（tests/integration）
+All 2 test files passed (tests/integration)
+真实计数：tests=17 pass=17 fail=0（lifecycle 14 + sandbox-smoke 3）
+exit=0
+- 本次运行实机重生成 evidence/S6-smoke-print.txt / S6-smoke-json.txt（mtime 22:11）
+- ok 12 - 错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆（通过）
+- ok 3 - 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本测试创建（通过，验收者另行 ls 确认该目录不存在）
+
+## D) 沙箱冒烟证据核验
+- evidence/S6-smoke-print.txt：session dump captured；prompt dump captured (47080 bytes)；pi exit=1（仅因环境 OPENAI_API_KEY 无额度，模型调用失败；注入面断言在 before_agent_start 落盘，先于 provider 请求，不依赖模型响应）
+- evidence/S6-smoke-json.txt：pi exit=0；session event cwd=<sandbox>/ws-A
+- 测试内断言（tests/integration/pi-sandbox-smoke.test.ts）：prompt 含 "# Workspace Memory Context"、MASTER_MARKER、"Master: Protected Principles"、"## Memory Boundaries"、workspace UUID；tools 含 workspace_memory；11 条 /memory-* 命令齐全；启动前硬断言 agent-home ≠ ~/.pi/agent
+
+## 验收结论
+三项命令全部 exit=0；沙箱冒烟证据存在且断言真实 system context；错误 cwd 不串 workspace 测试通过。
+Gate：PASS
