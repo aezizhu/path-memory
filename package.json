@@ -1,0 +1,45 @@
+{
+  "name": "pi-workspace-memory",
+  "version": "0.1.0",
+  "description": "Pi 工作区记忆系统：中央存储、Master+Workspace overlay、稳定工作区身份与 handoff 协作（基于 pi-hermes-memory v0.9.4 改造）",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "memory",
+    "workspace-memory"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "license": "MIT",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tests/run-all.sh tests/unit",
+    "test:integration": "tests/run-all.sh tests/integration",
+    "test:concurrency": "tests/run-all.sh tests/concurrency",
+    "test:security": "tests/run-all.sh tests/security",
+    "test:migration": "tests/run-all.sh tests/migration",
+    "test:e2e": "tests/run-all.sh tests/e2e",
+    "test:perf": "node --import tsx scripts/perf.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.80.1"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.9.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "^0.80.2",
+    "@earendil-works/pi-coding-agent": "^0.80.2",
+    "@types/better-sqlite3": "^7.6.13",
+    "tsx": "^4.21.0",
+    "typebox": "^1.1.33",
+    "typescript": "^6.0.3"
+  }
+}
