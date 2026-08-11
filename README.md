@@ -67,22 +67,59 @@ An agent can discover other agents' **public** profiles and send a structured ta
 
 ## Install
 
-Requires Node.js 22+, and the Pi coding agent v0.84.x.
+Requires Node.js 22+ and the Pi coding agent v0.84.x. Get the code:
 
 ```bash
 git clone https://github.com/aezizhu/path-memory
 cd path-memory
 npm install
-npm run check && npm test
+npm run check && npm test        # optional: confirm the suites are green
 ```
 
-Load into a Pi session (isolated, no install) for a trial run:
+Pi runs the TypeScript entry point directly — there is no build step. The
+package declares its extension under the `pi` key in `package.json`, so Pi
+picks it up from the repo path as-is.
+
+**Try it for one session (no config change, fully reversible):**
 
 ```bash
+cd <any project directory>
 pi -e /absolute/path/to/path-memory
 ```
 
-Or install it as a package via your `~/.pi/agent/settings.json` `packages` array. See [`docs/`](../) and the migration runbook for a guided rollout — importing existing memory is always dry-run first, backed up, and verified per-file before anything is switched over.
+`-e` loads the extension for the current run only. On first use it creates
+central storage at `~/.pi/agent/workspace-memory/`; it writes nothing into
+your project folder and does not touch any pre-existing memory.
+
+**Enable it permanently:**
+
+```bash
+pi install /absolute/path/to/path-memory   # writes to ~/.pi/agent/settings.json
+pi list                                     # confirm it is installed
+pi remove path-memory                       # undo at any time
+```
+
+Migrating memory from an older setup is a separate, deliberate step — always
+dry-run first, backed up, and verified per file before anything is switched
+over. Do not point it at real data casually; follow the rollout runbook.
+
+## Using it
+
+Once loaded, the extension takes over the host lifecycle automatically — you
+do not configure it per turn:
+
+- **Enter a directory** → it resolves (or creates) that directory's agent and
+  shows the agent name and health in the TUI footer.
+- **Every turn** → it injects a bounded `Master + this-workspace` memory
+  before the model runs, labelled with source layer and revision.
+- **Say "remember X"** in plain language → it writes to the current
+  workspace's long-term memory (never to master, never to a sibling), then
+  reads back and reports the verified path and revision.
+- **Promote to master** only ever happens through `/memory-promote` with a
+  visible diff and your explicit confirmation.
+
+Everything else is driven through the slash commands below (or the model
+calling the `workspace_memory` tool on your behalf).
 
 ## Slash commands
 
