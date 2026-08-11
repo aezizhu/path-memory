@@ -42,7 +42,7 @@ import type { BackendWriteResult } from "../ports/memory-backend-port.js";
 const MASTER_SCHEMA_VERSION = 1;
 
 /** 初始化时的默认内容（§6.4 各文件职责的最小骨架）。 */
-const DEFAULT_MASTER_CONTENT: Readonly<Record<MasterFileName, string>> = {
+export const DEFAULT_MASTER_CONTENT: Readonly<Record<MasterFileName, string>> = {
   "BASE_IDENTITY.md": "# Base Identity\n\n（所有新 Agent 的默认 Pi 身份基线。）\n",
   "USER.md": "# User\n\n（Aezi 的稳定资料与偏好。）\n",
   "PRINCIPLES.md": "# Protected Principles\n\n（跨工作区通用原则、安全与隐私约束。）\n",

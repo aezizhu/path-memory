@@ -2,7 +2,7 @@
 pi args: -e <source>/src/index.ts -e <fixtures>/dump-context.ts --no-session -p …
 exit status: 1
 session dump: captured
-prompt dump: captured (47177 bytes)
+prompt dump: captured (47443 bytes)
 
 ── stderr（截断 2000）──
 You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.

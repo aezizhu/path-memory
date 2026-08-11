@@ -43,6 +43,18 @@ export interface ComposeInput {
   readonly workspaceError?: string | null;
   readonly retrieved?: readonly RetrievedMemoryItem[];
   readonly budget?: ContextBudgetBytes;
+  /**
+   * 首跑引导需求（非阻塞）。master＝主记忆用户资料从未设置；
+   * workspace＝当前工作区尚未定义用途（publicRole 为空）。
+   * 任一为真时，在稳定核心前缀注入一段一次性引导指令，指导 Agent
+   * 主动招呼用户并采集初始记忆；用户直接给任务时不得因此阻塞。
+   */
+  readonly onboarding?: OnboardingNeed;
+}
+
+export interface OnboardingNeed {
+  readonly master: boolean;
+  readonly workspace: boolean;
 }
 
 export interface ComposeResult {
@@ -59,6 +71,34 @@ export interface ComposeResult {
 }
 
 const HEADER = "# Workspace Memory Context\n";
+
+/**
+ * 首跑引导文本（模型可见指令；非阻塞、只问一次、填过即止）。
+ * 由 runtime 依据 master.user 是否仍为骨架、workspace.publicRole 是否为空触发。
+ */
+function onboardingBlock(need: OnboardingNeed): string | null {
+  if (!need.master && !need.workspace) return null;
+  const lines: string[] = ["\n## Onboarding", "[source: system · first-run guidance]", ""];
+  lines.push(
+    "本回合请先自然地招呼用户，再按下列未完成项主动发问（一次即可，不要重复唠叨）：",
+  );
+  if (need.master) {
+    lines.push(
+      "- 主记忆尚未设置用户资料：请询问怎么称呼用户、用户的角色/工作重点、偏好的沟通风格；" +
+        "拿到答复后用 `workspace_memory` 工具将其写入主记忆（写 master 需用户确认，走 promote/确认流程）。",
+    );
+  }
+  if (need.workspace) {
+    lines.push(
+      "- 当前工作区尚未定义用途：请询问用户想在这个目录里让你做什么（职责/目标）；" +
+        "据此提议一个 Agent 名字与 publicRole，用 `workspace_memory` 写入本工作区身份（`initialize`／写 IDENTITY）。",
+    );
+  }
+  lines.push(
+    "非阻塞原则：若用户直接给出任务，就先执行任务，可稍后再补问；绝不能因为引导而拒绝或拖延正常工作。",
+  );
+  return lines.join("\n") + "\n";
+}
 
 const BOUNDARIES_CONTENT = [
   "- local writes stay in this workspace",
@@ -339,6 +379,8 @@ export function composeContext(input: ComposeInput): ComposeResult {
       `\n> ⚠ protected principles 超出 masterCore 预算 ${protectedOverrunBytes} 字节，已完整保留（FR-11：请整理 PRINCIPLES.md，而非依赖截断）。\n`,
     );
   }
+  const onboardingText = input.onboarding ? onboardingBlock(input.onboarding) : null;
+  if (onboardingText) coreParts.push(onboardingText);
   coreParts.push(renderSection(boundaries, input.workspaceId));
   const corePrefixText = coreParts.join("");
 

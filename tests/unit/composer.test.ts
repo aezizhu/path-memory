@@ -388,3 +388,56 @@ describe("/memory-preview-context 核心（§6.10 只读预览）", () => {
     assert.match(preview, /degraded: yes/);
   });
 });
+
+describe("首跑引导（onboarding：非阻塞、只在未设置时注入、属稳定核心前缀）", () => {
+  it("master＋workspace 均未设置：核心前缀含两条引导且在 boundaries 之前", () => {
+    const result = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: makeWorkspace(),
+      retrieved: [],
+      onboarding: { master: true, workspace: true },
+    });
+    assert.match(result.corePrefixText, /## Onboarding/);
+    assert.match(result.corePrefixText, /主记忆尚未设置用户资料/);
+    assert.match(result.corePrefixText, /当前工作区尚未定义用途/);
+    assert.match(result.corePrefixText, /非阻塞原则/);
+    // 引导属核心前缀（cache-stable），不在每 turn 变化的检索段。
+    assert.doesNotMatch(result.retrievedText, /## Onboarding/);
+    // 段序：Onboarding 在 Memory Boundaries 之前。
+    assert.ok(
+      result.corePrefixText.indexOf("## Onboarding") <
+        result.corePrefixText.indexOf("## Memory Boundaries"),
+    );
+  });
+
+  it("仅 workspace 未设置：只注入工作区用途一条，不问主记忆", () => {
+    const result = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: makeWorkspace(),
+      retrieved: [],
+      onboarding: { master: false, workspace: true },
+    });
+    assert.match(result.corePrefixText, /当前工作区尚未定义用途/);
+    assert.doesNotMatch(result.corePrefixText, /主记忆尚未设置用户资料/);
+  });
+
+  it("均已设置（或未传 onboarding）：不注入任何引导", () => {
+    const withFlags = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: makeWorkspace(),
+      retrieved: [],
+      onboarding: { master: false, workspace: false },
+    });
+    assert.doesNotMatch(withFlags.corePrefixText, /## Onboarding/);
+    const noField = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: makeWorkspace(),
+      retrieved: [],
+    });
+    assert.doesNotMatch(noField.corePrefixText, /## Onboarding/);
+  });
+});

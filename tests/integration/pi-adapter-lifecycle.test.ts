@@ -162,6 +162,19 @@ describe("PiHostAdapter 生命周期（进程内集成）", () => {
     assert.notEqual(first, third);
   });
 
+  it("首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user", async () => {
+    // 主记忆此前已 seed（USER.md 非骨架）→ 不应触发 master 引导；
+    // ws-A publicRole 从未设定 → 应触发工作区用途引导（非阻塞）。
+    const overlay = overlayOf(await pi.emitBeforeAgentStart(tuiA.ctx, "onboarding probe"));
+    assert.ok(overlay.includes("## Onboarding"), "新工作区首回合必须注入引导段");
+    assert.ok(overlay.includes("当前工作区尚未定义用途"), "必须主动询问该 path 的用途");
+    assert.ok(overlay.includes("非阻塞原则"), "引导必须声明非阻塞");
+    assert.ok(
+      !overlay.includes("主记忆尚未设置用户资料"),
+      "主记忆已 seed，不应重复询问用户资料",
+    );
+  });
+
   it("json 模式：需确认写入 fail closed；append＋明确用户意图放行", async () => {
     const jsonCtx = makeFakeCtx({ cwd: WS_A, mode: "json" });
     await pi.emitSessionStart(jsonCtx.ctx, "new");
