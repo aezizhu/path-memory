@@ -1,0 +1,5 @@
+
+> path-memory@0.1.0 check
+> tsc --noEmit
+
+EXIT:0

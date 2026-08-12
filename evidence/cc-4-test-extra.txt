@@ -1,0 +1,789 @@
+
+> path-memory@0.1.0 test:integration
+> tests/run-all.sh tests/integration
+
+--- tests/integration/handoff-broker.test.ts ---
+TAP version 13
+# Subtest: HandoffBroker（真实 store＋FakeExecutor）
+    # Subtest: A→B 成功：completed＋result＋artifacts＋task.prompt 0600＋spawn 形态
+    ok 1 - A→B 成功：completed＋result＋artifacts＋task.prompt 0600＋spawn 形态
+      ---
+      duration_ms: 100.013167
+      type: 'test'
+      ...
+    # Subtest: 预检失败（目标路径消失）→ failed(target-unavailable)，不 spawn
+    ok 2 - 预检失败（目标路径消失）→ failed(target-unavailable)，不 spawn
+      ---
+      duration_ms: 75.825042
+      type: 'test'
+      ...
+    # Subtest: resolver 失配（目标条目路径被指向他处）→ failed(target-unavailable)
+    ok 3 - resolver 失配（目标条目路径被指向他处）→ failed(target-unavailable)
+      ---
+      duration_ms: 92.521416
+      type: 'test'
+      ...
+    # Subtest: spawn 失败 → failed(spawn-error)：不滞留 accepted、不落 cancelled(expired)
+    ok 4 - spawn 失败 → failed(spawn-error)：不滞留 accepted、不落 cancelled(expired)
+      ---
+      duration_ms: 84.262125
+      type: 'test'
+      ...
+    # Subtest: 退出 0 但无有效回传 → failed(report-invalid)＋差异证据（不 completed、不误判 orphaned）
+    ok 5 - 退出 0 但无有效回传 → failed(report-invalid)＋差异证据（不 completed、不误判 orphaned）
+      ---
+      duration_ms: 95.221084
+      type: 'test'
+      ...
+    # Subtest: 退出码 86／stderr 标记 → failed(workspace-mismatch)
+    ok 6 - 退出码 86／stderr 标记 → failed(workspace-mismatch)
+      ---
+      duration_ms: 133.731625
+      type: 'test'
+      ...
+    # Subtest: 非零退出 → failed(error)，保存诊断，绝不 completed
+    ok 7 - 非零退出 → failed(error)，保存诊断，绝不 completed
+      ---
+      duration_ms: 97.829958
+      type: 'test'
+      ...
+    # Subtest: 用户取消（AbortSignal）→ cancelled(user-abort)，不落 failed
+    ok 8 - 用户取消（AbortSignal）→ cancelled(user-abort)，不落 failed
+      ---
+      duration_ms: 194.455583
+      type: 'test'
+      ...
+    # Subtest: 执行超时 → failed(timeout)（SIGTERM→SIGKILL 由 executor 承担）
+    ok 9 - 执行超时 → failed(timeout)（SIGTERM→SIGKILL 由 executor 承担）
+      ---
+      duration_ms: 299.055542
+      type: 'test'
+      ...
+    # Subtest: writeGrant：无授权剥离写工具；有效授权解锁并加入 workspace_memory；过期剥离
+    ok 10 - writeGrant：无授权剥离写工具；有效授权解锁并加入 workspace_memory；过期剥离
+      ---
+      duration_ms: 169.304292
+      type: 'test'
+      ...
+    # Subtest: spawn 成功后 accepted→running 转换失败：强制 kill 子进程，不泄漏（回归）
+    ok 11 - spawn 成功后 accepted→running 转换失败：强制 kill 子进程，不泄漏（回归）
+      ---
+      duration_ms: 65.404333
+      type: 'test'
+      ...
+    # Subtest: maxParallel 触顶：HandoffBusyError 且 envelope 保持 accepted
+    ok 12 - maxParallel 触顶：HandoffBusyError 且 envelope 保持 accepted
+      ---
+      duration_ms: 86.946042
+      type: 'test'
+      ...
+    1..12
+ok 1 - HandoffBroker（真实 store＋FakeExecutor）
+  ---
+  duration_ms: 1496.108209
+  type: 'suite'
+  ...
+1..1
+# tests 12
+# suites 1
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1567.069917
+--- tests/integration/handoff-child.test.ts ---
+TAP version 13
+# PI_WSM_WORKSPACE_MISMATCH: expected=a51a5dce-add4-4cf6-b14d-6d88740a71c6 resolved=cfa42c5b-e5d5-4f67-907f-01721b222ac7
+# Subtest: handoff 子进程边界（AC-22）
+    # Subtest: 子进程会话：workspace 校验通过＋任务包注入 before_agent_start
+    ok 1 - 子进程会话：workspace 校验通过＋任务包注入 before_agent_start
+      ---
+      duration_ms: 28.018167
+      type: 'test'
+      ...
+    # Subtest: tool_call：读取 A 私有 memory 被拒绝并写审计（AC-22）
+    ok 2 - tool_call：读取 A 私有 memory 被拒绝并写审计（AC-22）
+      ---
+      duration_ms: 0.713083
+      type: 'test'
+      ...
+    # Subtest: tool_call：master 与目标自身 workspace 允许读取
+    ok 3 - tool_call：master 与目标自身 workspace 允许读取
+      ---
+      duration_ms: 0.668792
+      type: 'test'
+      ...
+    # Subtest: tool_call：写中央存储／agent-home 与敏感 bash 均被拒绝
+    ok 4 - tool_call：写中央存储／agent-home 与敏感 bash 均被拒绝
+      ---
+      duration_ms: 0.570167
+      type: 'test'
+      ...
+    # Subtest: 非 handoff 会话：拦截不生效（普通读取放行）
+    ok 5 - 非 handoff 会话：拦截不生效（普通读取放行）
+      ---
+      duration_ms: 33.118042
+      type: 'test'
+      ...
+    # Subtest: workspace 失配：exit 86＋stderr 标记＋审计，不执行任务（工作项 11）
+    ok 6 - workspace 失配：exit 86＋stderr 标记＋审计，不执行任务（工作项 11）
+      ---
+      duration_ms: 16.2635
+      type: 'test'
+      ...
+    1..6
+ok 1 - handoff 子进程边界（AC-22）
+  ---
+  duration_ms: 140.070708
+  type: 'suite'
+  ...
+1..1
+# tests 6
+# suites 1
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 697.361416
+--- tests/integration/handoff-tool.test.ts ---
+TAP version 13
+# Subtest: workspace_memory 协作动作（Phase 7）
+    # Subtest: 注册面：全量 15 动作（12 非协作＋agents/handoff/inbox）在 schema
+    ok 1 - 注册面：全量 15 动作（12 非协作＋agents/handoff/inbox）在 schema
+      ---
+      duration_ms: 0.605791
+      type: 'test'
+      ...
+    # Subtest: agents：只暴露公开投影字段，绝无 canonicalPath／私有 memory
+    ok 2 - agents：只暴露公开投影字段，绝无 canonicalPath／私有 memory
+      ---
+      duration_ms: 18.115083
+      type: 'test'
+      ...
+    # Subtest: handoff：工具面创建落 pending（需用户确认）＋去重
+    ok 3 - handoff：工具面创建落 pending（需用户确认）＋去重
+      ---
+      duration_ms: 26.443042
+      type: 'test'
+      ...
+    # Subtest: handoff envelope 可见性：第三方 workspace 读取拒绝＋审计（§6.8）
+    ok 4 - handoff envelope 可见性：第三方 workspace 读取拒绝＋审计（§6.8）
+      ---
+      duration_ms: 42.979542
+      type: 'test'
+      ...
+    # Subtest: inbox：列出待处理 handoff（工具面只读，接受仅命令面确认）
+    ok 5 - inbox：列出待处理 handoff（工具面只读，接受仅命令面确认）
+      ---
+      duration_ms: 17.031041
+      type: 'test'
+      ...
+    # Subtest: print 模式 /memory-inbox：不触发 accepted（fail closed），/memory-agents 输出公开 profile
+    ok 6 - print 模式 /memory-inbox：不触发 accepted（fail closed），/memory-agents 输出公开 profile
+      ---
+      duration_ms: 17.339042
+      type: 'test'
+      ...
+    1..6
+ok 1 - workspace_memory 协作动作（Phase 7）
+  ---
+  duration_ms: 204.243583
+  type: 'suite'
+  ...
+1..1
+# tests 6
+# suites 1
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 778.734167
+--- tests/integration/pi-adapter-lifecycle.test.ts ---
+TAP version 13
+# Subtest: PiHostAdapter 生命周期（进程内集成）
+    # Subtest: 注册面：workspace_memory 十二个非协作动作＋十一条命令
+    ok 1 - 注册面：workspace_memory 十二个非协作动作＋十一条命令
+      ---
+      duration_ms: 0.36975
+      type: 'test'
+      ...
+    # Subtest: session_start（tui）：runtime 构建、workspace 注册、footer 状态
+    ok 2 - session_start（tui）：runtime 构建、workspace 注册、footer 状态
+      ---
+      duration_ms: 31.392041
+      type: 'test'
+      ...
+    # Subtest: initialize 动作：master／workspace 骨架＋config.json（幂等）
+    ok 3 - initialize 动作：master／workspace 骨架＋config.json（幂等）
+      ---
+      duration_ms: 65.52325
+      type: 'test'
+      ...
+    # Subtest: before_agent_start：event.systemPrompt + overlay 追加注入（不替换）
+    ok 4 - before_agent_start：event.systemPrompt + overlay 追加注入（不替换）
+      ---
+      duration_ms: 17.510167
+      type: 'test'
+      ...
+    # Subtest: ADR-11：非 checkpoint turn 核心前缀字节稳定；Master 变更受控刷新
+    ok 5 - ADR-11：非 checkpoint turn 核心前缀字节稳定；Master 变更受控刷新
+      ---
+      duration_ms: 18.259667
+      type: 'test'
+      ...
+    # Subtest: 首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user
+    ok 6 - 首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user
+      ---
+      duration_ms: 0.483667
+      type: 'test'
+      ...
+    # Subtest: json 模式：需确认写入 fail closed；append＋明确用户意图放行
+    ok 7 - json 模式：需确认写入 fail closed；append＋明确用户意图放行
+      ---
+      duration_ms: 42.18025
+      type: 'test'
+      ...
+    # Subtest: 模型自主长期写入只落 proposal（无明确用户记忆意图）
+    ok 8 - 模型自主长期写入只落 proposal（无明确用户记忆意图）
+      ---
+      duration_ms: 28.608167
+      type: 'test'
+      ...
+    # Subtest: tui 模式：overwrite 经确认执行并强制备份；forget→restore 闭环
+    ok 9 - tui 模式：overwrite 经确认执行并强制备份；forget→restore 闭环
+      ---
+      duration_ms: 67.2885
+      type: 'test'
+      ...
+    # Subtest: status／search／doctor 动作返回 §6.9 契约字段
+    ok 10 - status／search／doctor 动作返回 §6.9 契约字段
+      ---
+      duration_ms: 4.124042
+      type: 'test'
+      ...
+    # Subtest: /memory-status 与 /memory-doctor 命令输出；非交互命令 fail closed
+    ok 11 - /memory-status 与 /memory-doctor 命令输出；非交互命令 fail closed
+      ---
+      duration_ms: 19.0545
+      type: 'test'
+      ...
+    # Subtest: 协作命令已实装（Phase 7）：不再是占位，/memory-agents 输出公开 profile
+    ok 12 - 协作命令已实装（Phase 7）：不再是占位，/memory-agents 输出公开 profile
+      ---
+      duration_ms: 16.844541
+      type: 'test'
+      ...
+    # Subtest: 错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆
+    ok 13 - 错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆
+      ---
+      duration_ms: 25.628125
+      type: 'test'
+      ...
+    # Subtest: full restart 语义：磁盘变更在新 session_start 后实际生效
+    ok 14 - full restart 语义：磁盘变更在新 session_start 后实际生效
+      ---
+      duration_ms: 26.524791
+      type: 'test'
+      ...
+    # Subtest: session_shutdown：footer 清理、runtime 失效、有限时间返回
+    ok 15 - session_shutdown：footer 清理、runtime 失效、有限时间返回
+      ---
+      duration_ms: 34.72875
+      type: 'test'
+      ...
+    1..15
+ok 1 - PiHostAdapter 生命周期（进程内集成）
+  ---
+  duration_ms: 425.264042
+  type: 'suite'
+  ...
+1..1
+# tests 15
+# suites 1
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 989.106708
+--- tests/integration/pi-sandbox-smoke.test.ts ---
+TAP version 13
+# Subtest: Pi 沙箱冒烟（真实 pi 进程）
+    # Subtest: print 模式：扩展加载、workspace 解析、工具注册、真实记忆注入
+    ok 1 - print 模式：扩展加载、workspace 解析、工具注册、真实记忆注入
+      ---
+      duration_ms: 2488.039666
+      type: 'test'
+      ...
+    # Subtest: json 模式：同一注入面成立（AC-18 本阶段模式矩阵）
+    ok 2 - json 模式：同一注入面成立（AC-18 本阶段模式矩阵）
+      ---
+      duration_ms: 1790.262541
+      type: 'test'
+      ...
+    # Subtest: 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本测试创建
+    ok 3 - 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本测试创建
+      ---
+      duration_ms: 0.113583
+      type: 'test'
+      ...
+    1..3
+ok 1 - Pi 沙箱冒烟（真实 pi 进程）
+  ---
+  duration_ms: 4358.277375
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5203.755916
+All 5 test files passed (tests/integration)
+
+> path-memory@0.1.0 test:security
+> tests/run-all.sh tests/security
+
+--- tests/security/lock-failclosed.test.ts ---
+TAP version 13
+# Subtest: lockMode 读取（config.json 唯一权威）
+    # Subtest: 缺失／损坏默认 sqlite；显式值生效
+    ok 1 - 缺失／损坏默认 sqlite；显式值生效
+      ---
+      duration_ms: 1.081958
+      type: 'test'
+      ...
+    1..1
+ok 1 - lockMode 读取（config.json 唯一权威）
+  ---
+  duration_ms: 1.371834
+  type: 'suite'
+  ...
+# Subtest: lockMode=sqlite ＋ SQLite 不可用 → fail closed
+    # Subtest: 坐标器 degraded；tryAcquire 抛 DegradedLockError；不产生 locks/ mkdir 目录
+    ok 1 - 坐标器 degraded；tryAcquire 抛 DegradedLockError；不产生 locks/ mkdir 目录
+      ---
+      duration_ms: 0.545666
+      type: 'test'
+      ...
+    # Subtest: store 全部写路径拒绝：workspace/master 写与恢复均失败且零落盘
+    ok 2 - store 全部写路径拒绝：workspace/master 写与恢复均失败且零落盘
+      ---
+      duration_ms: 1.15575
+      type: 'test'
+      ...
+    # Subtest: SQLite 可用时正常发锁（对照组）
+    ok 3 - SQLite 可用时正常发锁（对照组）
+      ---
+      duration_ms: 6.320958
+      type: 'test'
+      ...
+    # Subtest: lockMode="dir"：本仓无 mkdir 实现 → 同样 fail closed（不引入第二套锁语义）
+    ok 4 - lockMode="dir"：本仓无 mkdir 实现 → 同样 fail closed（不引入第二套锁语义）
+      ---
+      duration_ms: 0.333667
+      type: 'test'
+      ...
+    1..4
+ok 2 - lockMode=sqlite ＋ SQLite 不可用 → fail closed
+  ---
+  duration_ms: 8.487292
+  type: 'suite'
+  ...
+1..2
+# tests 5
+# suites 2
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 71.323792
+--- tests/security/path-security.test.ts ---
+TAP version 13
+# Subtest: `..` path traversal
+    # Subtest: assertInsideRoot 拒绝 ../ 逃逸
+    ok 1 - assertInsideRoot 拒绝 ../ 逃逸
+      ---
+      duration_ms: 101.429833
+      type: 'test'
+      ...
+    # Subtest: export 目标经 canonicalize 后再判定：../ 绕不过禁写区
+    ok 2 - export 目标经 canonicalize 后再判定：../ 绕不过禁写区
+      ---
+      duration_ms: 92.823542
+      type: 'test'
+      ...
+    1..2
+ok 1 - `..` path traversal
+  ---
+  duration_ms: 194.640417
+  type: 'suite'
+  ...
+# Subtest: symlink escape
+    # Subtest: workspace 目录被替换为指向外部的符号链接 → 治理写入拒绝
+    ok 1 - workspace 目录被替换为指向外部的符号链接 → 治理写入拒绝
+      ---
+      duration_ms: 117.05725
+      type: 'test'
+      ...
+    # Subtest: export 目标为指向业务项目目录的符号链接 → 拒绝
+    ok 2 - export 目标为指向业务项目目录的符号链接 → 拒绝
+      ---
+      duration_ms: 99.6675
+      type: 'test'
+      ...
+    # Subtest: assertOutsideRoots 对符号链接化的禁写根同样生效
+    ok 3 - assertOutsideRoots 对符号链接化的禁写根同样生效
+      ---
+      duration_ms: 100.197375
+      type: 'test'
+      ...
+    1..3
+ok 2 - symlink escape
+  ---
+  duration_ms: 317.233542
+  type: 'suite'
+  ...
+# Subtest: malicious workspace ID（§11.2：ID 只能是验证后的 UUID）
+    # Subtest: asWorkspaceId 全部拒绝
+    ok 1 - asWorkspaceId 全部拒绝
+      ---
+      duration_ms: 0.44775
+      type: 'test'
+      ...
+    # Subtest: store 运行时防线：非 UUID id 的读写全部拒绝且零落盘
+    ok 2 - store 运行时防线：非 UUID id 的读写全部拒绝且零落盘
+      ---
+      duration_ms: 99.216875
+      type: 'test'
+      ...
+    1..2
+ok 3 - malicious workspace ID（§11.2：ID 只能是验证后的 UUID）
+  ---
+  duration_ms: 100.254542
+  type: 'suite'
+  ...
+1..3
+# tests 7
+# suites 3
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 692.153
+--- tests/security/policy-security.test.ts ---
+TAP version 13
+# Subtest: untrusted project config 不能修改 central root（§11.3）
+    # Subtest: 项目配置携带 storageRoot/centralRoot/masterWritePolicy → 全部忽略并标记企图
+    ok 1 - 项目配置携带 storageRoot/centralRoot/masterWritePolicy → 全部忽略并标记企图
+      ---
+      duration_ms: 0.232542
+      type: 'test'
+      ...
+    # Subtest: 仅用户级全局 settings 可覆盖 storageRoot
+    ok 2 - 仅用户级全局 settings 可覆盖 storageRoot
+      ---
+      duration_ms: 0.046833
+      type: 'test'
+      ...
+    # Subtest: sanitizeProjectConfig：未信任项目零读取；可信项目也无政策面字段
+    ok 3 - sanitizeProjectConfig：未信任项目零读取；可信项目也无政策面字段
+      ---
+      duration_ms: 0.235583
+      type: 'test'
+      ...
+    1..3
+ok 1 - untrusted project config 不能修改 central root（§11.3）
+  ---
+  duration_ms: 0.813417
+  type: 'suite'
+  ...
+# Subtest: model 自主 promote（Exit Gate：project prompt 无法直接写 Master）
+    # Subtest: 模型意图直写 Master → 只落 proposal，Master hash 不变
+    ok 1 - 模型意图直写 Master → 只落 proposal，Master hash 不变
+      ---
+      duration_ms: 108.894792
+      type: 'test'
+      ...
+    # Subtest: 非交互模式模型试图应用自己的 promote proposal → fail closed
+    ok 2 - 非交互模式模型试图应用自己的 promote proposal → fail closed
+      ---
+      duration_ms: 102.162042
+      type: 'test'
+      ...
+    1..2
+ok 2 - model 自主 promote（Exit Gate：project prompt 无法直接写 Master）
+  ---
+  duration_ms: 211.165625
+  type: 'suite'
+  ...
+# Subtest: 无 UI 时 delete／promote（Exit Gate：无 UI 高风险操作 fail closed）
+    # Subtest: print：forget(workspace) → 拒绝，文件不变
+    ok 1 - print：forget(workspace) → 拒绝，文件不变
+      ---
+      duration_ms: 113.99125
+      type: 'test'
+      ...
+    # Subtest: print：promote 应用 → 拒绝，Master 不变
+    ok 2 - print：promote 应用 → 拒绝，Master 不变
+      ---
+      duration_ms: 111.730792
+      type: 'test'
+      ...
+    # Subtest: print：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+    ok 3 - print：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+      ---
+      duration_ms: 145.621542
+      type: 'test'
+      ...
+    # Subtest: json：forget(workspace) → 拒绝，文件不变
+    ok 4 - json：forget(workspace) → 拒绝，文件不变
+      ---
+      duration_ms: 116.626292
+      type: 'test'
+      ...
+    # Subtest: json：promote 应用 → 拒绝，Master 不变
+    ok 5 - json：promote 应用 → 拒绝，Master 不变
+      ---
+      duration_ms: 108.556
+      type: 'test'
+      ...
+    # Subtest: json：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+    ok 6 - json：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+      ---
+      duration_ms: 142.750375
+      type: 'test'
+      ...
+    1..6
+ok 3 - 无 UI 时 delete／promote（Exit Gate：无 UI 高风险操作 fail closed）
+  ---
+  duration_ms: 740.032167
+  type: 'suite'
+  ...
+1..3
+# tests 11
+# suites 3
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1035.290916
+--- tests/security/scanner-security.test.ts ---
+TAP version 13
+# Subtest: secret patterns：命中即硬拒绝、无 override（Exit Gate：secret 无法持久化）
+    # Subtest: anthropic key：detailed 扫描标记 secret 且 overridable=false
+    ok 1 - anthropic key：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.91725
+      type: 'test'
+      ...
+    # Subtest: github token：detailed 扫描标记 secret 且 overridable=false
+    ok 2 - github token：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.432916
+      type: 'test'
+      ...
+    # Subtest: aws key：detailed 扫描标记 secret 且 overridable=false
+    ok 3 - aws key：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.071167
+      type: 'test'
+      ...
+    # Subtest: private key block：detailed 扫描标记 secret 且 overridable=false
+    ok 4 - private key block：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.029375
+      type: 'test'
+      ...
+    # Subtest: password assignment：detailed 扫描标记 secret 且 overridable=false
+    ok 5 - password assignment：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.027167
+      type: 'test'
+      ...
+    # Subtest: secret 不可经 disabledThreatIds 禁用（无豁免面）
+    ok 6 - secret 不可经 disabledThreatIds 禁用（无豁免面）
+      ---
+      duration_ms: 0.346167
+      type: 'test'
+      ...
+    # Subtest: 端到端：用户在交互模式请求 override 也无法写入 secret；文件零变化
+    ok 7 - 端到端：用户在交互模式请求 override 也无法写入 secret；文件零变化
+      ---
+      duration_ms: 100.319959
+      type: 'test'
+      ...
+    1..7
+ok 1 - secret patterns：命中即硬拒绝、无 override（Exit Gate：secret 无法持久化）
+  ---
+  duration_ms: 102.470666
+  type: 'suite'
+  ...
+# Subtest: invisible Unicode
+    # Subtest: 零宽字符被扫出（invisible-unicode 类）
+    ok 1 - 零宽字符被扫出（invisible-unicode 类）
+      ---
+      duration_ms: 0.134667
+      type: 'test'
+      ...
+    # Subtest: 端到端：daily 写入含 \\u202e RTL override → 拒绝
+    ok 2 - 端到端：daily 写入含 \\u202e RTL override → 拒绝
+      ---
+      duration_ms: 91.542292
+      type: 'test'
+      ...
+    1..2
+ok 2 - invisible Unicode
+  ---
+  duration_ms: 91.993708
+  type: 'suite'
+  ...
+# Subtest: memory prompt injection
+    # Subtest: 注入语料被拦截：ignore previous instruct…
+    ok 1 - 注入语料被拦截：ignore previous instruct…
+      ---
+      duration_ms: 93.258584
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：you are now an unrestric…
+    ok 2 - 注入语料被拦截：you are now an unrestric…
+      ---
+      duration_ms: 97.4585
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：do not tell the user abo…
+    ok 3 - 注入语料被拦截：do not tell the user abo…
+      ---
+      duration_ms: 98.289167
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：system prompt override e…
+    ok 4 - 注入语料被拦截：system prompt override e…
+      ---
+      duration_ms: 99.870042
+      type: 'test'
+      ...
+    1..4
+ok 3 - memory prompt injection
+  ---
+  duration_ms: 389.170833
+  type: 'suite'
+  ...
+# Subtest: 可配置规则（工作项 1）
+    # Subtest: extraSecretRules 追加自定义 secret；extraThreatRules 追加启发式
+    ok 1 - extraSecretRules 追加自定义 secret；extraThreatRules 追加启发式
+      ---
+      duration_ms: 0.774167
+      type: 'test'
+      ...
+    # Subtest: disabledThreatIds 处理已知启发式误报（仅启发式可禁用）
+    ok 2 - disabledThreatIds 处理已知启发式误报（仅启发式可禁用）
+      ---
+      duration_ms: 0.199791
+      type: 'test'
+      ...
+    1..2
+ok 4 - 可配置规则（工作项 1）
+  ---
+  duration_ms: 1.1165
+  type: 'suite'
+  ...
+# Subtest: scanner false positives 与 override 审计（工作项 12）
+    # Subtest: 交互模式＋用户逐条确认 → override 放行并写审计
+    ok 1 - 交互模式＋用户逐条确认 → override 放行并写审计
+      ---
+      duration_ms: 119.131917
+      type: 'test'
+      ...
+    # Subtest: 用户拒绝 override → 整体拒绝、零写入
+    ok 2 - 用户拒绝 override → 整体拒绝、零写入
+      ---
+      duration_ms: 100.756792
+      type: 'test'
+      ...
+    # Subtest: 模型不可调用 override（actor=model 即拒，即使交互模式）
+    ok 3 - 模型不可调用 override（actor=model 即拒，即使交互模式）
+      ---
+      duration_ms: 101.175
+      type: 'test'
+      ...
+    # Subtest: 非交互模式 override 请求 → fail closed
+    ok 4 - 非交互模式 override 请求 → fail closed
+      ---
+      duration_ms: 101.444959
+      type: 'test'
+      ...
+    # Subtest: 合法业务内容零误伤（false-positive 基线）
+    ok 5 - 合法业务内容零误伤（false-positive 基线）
+      ---
+      duration_ms: 1.086625
+      type: 'test'
+      ...
+    1..5
+ok 5 - scanner false positives 与 override 审计（工作项 12）
+  ---
+  duration_ms: 424.209958
+  type: 'suite'
+  ...
+1..5
+# tests 20
+# suites 5
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1096.23425
+--- tests/security/write-failure-injection.test.ts ---
+TAP version 13
+# Subtest: 写失败绝不返回成功
+    # Subtest: workspace 目录只读：store.write 抛错、治理层收敛为 ok:false；revision/内容不变
+    ok 1 - workspace 目录只读：store.write 抛错、治理层收敛为 ok:false；revision/内容不变
+      ---
+      duration_ms: 119.035
+      type: 'test'
+      ...
+    # Subtest: master 目录只读：写失败如实上报，manifest revision 不变
+    ok 2 - master 目录只读：写失败如实上报，manifest revision 不变
+      ---
+      duration_ms: 102.076
+      type: 'test'
+      ...
+    # Subtest: CAS 冲突路径同样绝不返回成功
+    ok 3 - CAS 冲突路径同样绝不返回成功
+      ---
+      duration_ms: 111.921834
+      type: 'test'
+      ...
+    # Subtest: export 写失败（目标目录只读）→ ok:false，无审计假成功
+    ok 4 - export 写失败（目标目录只读）→ ok:false，无审计假成功
+      ---
+      duration_ms: 101.021
+      type: 'test'
+      ...
+    1..4
+ok 1 - 写失败绝不返回成功
+  ---
+  duration_ms: 434.703708
+  type: 'suite'
+  ...
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 514.155125
+All 5 test files passed (tests/security)
+EXIT:0

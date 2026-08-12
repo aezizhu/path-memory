@@ -1,0 +1,44 @@
+=== cc-handoff E2E evidence run 2026-08-12 12:12:49 +08 ===
+--- CMD: npx tsx --test tests/e2e/cc-handoff-e2e.test.ts ---
+TAP version 13
+# Subtest: CC handoff E2E（真实子进程管线）
+    # Subtest: A→B 全流程：创建→gate token accept→真实子进程→completed→daily 摘要
+    ok 1 - A→B 全流程：创建→gate token accept→真实子进程→completed→daily 摘要
+      ---
+      duration_ms: 124.040333
+      type: 'test'
+      ...
+    # Subtest: accept 无 gate token → denied，envelope 保持 pending（fail closed）
+    ok 2 - accept 无 gate token → denied，envelope 保持 pending（fail closed）
+      ---
+      duration_ms: 28.927084
+      type: 'test'
+      ...
+    # Subtest: mismatch stderr 标记 → failed(workspace-mismatch)
+    ok 3 - mismatch stderr 标记 → failed(workspace-mismatch)
+      ---
+      duration_ms: 66.780542
+      type: 'test'
+      ...
+    # Subtest: 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+    ok 4 - 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+      ---
+      duration_ms: 1939.616417
+      type: 'test'
+      ...
+    1..4
+ok 1 - CC handoff E2E（真实子进程管线）
+  ---
+  duration_ms: 2231.574583
+  type: 'suite'
+  ...
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2368.364833
+--- EXIT CODE: 0 ---

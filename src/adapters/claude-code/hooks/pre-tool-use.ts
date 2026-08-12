@@ -13,19 +13,34 @@
  *       diff，diff 4000 字符截断同 PiConfirmation 的截断注记格式）；
  *     - 非交互（print／handoff-child）→ "deny" 且不写 token（fail closed）；
  *     - 预览判定 not-gated（列表分支／proposal-only 路径等）→ 不表态；
- * (c) handoff-child 的非 workspace_memory 工具 → 三层数据边界守卫，
- *     CC-4 落地（复用 data-boundary.ts 决策＋cc-tool-names 映射）；本阶段
- *     骨架不表态。
+ * (c) handoff-child 的非 workspace_memory 工具 → 三层数据边界守卫
+ *     （CC-4：复用 data-boundary.ts 决策＋cc-tool-names 类别映射）：
+ *     - 绑定校验（PI_WSM_EXPECTED_WORKSPACE）失配 → 审计＋stderr 标记＋
+ *       continue:false＋exit 2（同 session-start；此处再执一次是纵深防御）；
+ *     - Read/Grep/Glob/Write/Edit/MultiEdit/NotebookEdit/Bash 越界 →
+ *       deny＋`handoff-path-denied` 审计；界内／无路径语义工具不表态。
  *
  * 门控候选内的任何异常 → deny（绝不因 hook 异常放行高危动作）；确认层
  * CcConfirmation 无 token 仍 fail closed——本 hook 被删除也不破防。
  */
 import { detectHandoffChild } from "../../../collaboration/handoff-child-env.js";
+import type { HandoffChildEnv } from "../../../collaboration/handoff-child-env.js";
+import { WORKSPACE_MISMATCH_MARKER } from "../../../collaboration/handoff-protocol.js";
+import { appendAuditLineSync } from "../../../storage/registry/atomic-file.js";
+import { registryLayout } from "../../../storage/registry/registry-paths.js";
 import { WORKSPACE_MEMORY_TOOL_NAME } from "../../shared/memory-actions.js";
 import {
+  auditChildPathDenied,
+  ccBoundaryFromRuntime,
+  decideCcChildToolCall,
+} from "../handoff-guard.js";
+import { ccToolCategory } from "../cc-tool-names.js";
+import {
+  EXIT_BLOCKING_ERROR,
   EXIT_OK,
   asHookInput,
   emitHookOutput,
+  emitStderr,
   permissionDecisionOutput,
   readStdinJson,
   runAsHookEntry,
@@ -74,12 +89,73 @@ export function renderConfirmationReason(preview: {
 }
 
 /**
- * (c) handoff-child 三层数据边界守卫——CC-4 在此落地（data-boundary.ts
- * 决策＋cc-tool-names 的 read/grep/glob/write/edit/bash 目标路径判定，
- * 越界 deny＋审计）。骨架先行：返回 null＝本阶段不表态。
+ * (c) handoff-child 三层数据边界守卫（CC-4；对位 pi/handoff-child.ts 的
+ * tool_call 拦截）。只读 runtime（绝不写状态）：
+ * 1. 绑定校验：resolver 解析结果 ≠ PI_WSM_EXPECTED_WORKSPACE → 审计＋
+ *    stderr 标记＋continue:false＋exit 2（不执行任务，fail closed）；
+ * 2. 边界判定：Read/Grep/Glob/Write/Edit/MultiEdit/NotebookEdit/Bash 经
+ *    decideCcChildToolCall 越界 → deny＋`handoff-path-denied` 审计；
+ * 3. 守卫自身异常 → deny（无法证明界内即拒绝）。
  */
-function guardHandoffChildTool(_input: Partial<CcPreToolUseInput>): { reason: string } | null {
-  return null;
+function guardHandoffChildTool(
+  input: Partial<CcPreToolUseInput>,
+  child: HandoffChildEnv,
+  env: NodeJS.ProcessEnv,
+): number {
+  const toolName = input.tool_name ?? "";
+  // 无路径语义的工具（Task/WebFetch/TodoWrite…）不表态、不构建 runtime；
+  // memory 面由 (b) 高危门控＋runtime 治理覆盖。
+  if (ccToolCategory(toolName) === "other") return EXIT_OK;
+  const cwd = input.cwd ?? env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  try {
+    const { runtime, storageRoot } = buildCcRuntime({
+      cwd,
+      sessionId: input.session_id ?? null,
+      permissionMode: input.permission_mode ?? null,
+      access: "read-only",
+    });
+    if (runtime.workspaceId !== child.expectedWorkspaceId) {
+      try {
+        appendAuditLineSync(registryLayout(storageRoot).auditDir, {
+          event: "handoff-workspace-mismatch",
+          handoffId: child.handoffId,
+          expected: child.expectedWorkspaceId,
+          resolved: runtime.workspaceId,
+          cwd,
+          host: "claude-code",
+        });
+      } catch {
+        // 审计失败不阻断退出路径。
+      }
+      emitStderr(
+        `${WORKSPACE_MISMATCH_MARKER}: expected=${child.expectedWorkspaceId} resolved=${String(runtime.workspaceId)}`,
+      );
+      emitHookOutput({
+        continue: false,
+        stopReason:
+          "workspace-memory handoff 目标绑定失配：工具调用中止（fail closed，不执行任务包）",
+      });
+      return EXIT_BLOCKING_ERROR;
+    }
+    const toolInput =
+      typeof input.tool_input === "object" && input.tool_input !== null ? input.tool_input : {};
+    const boundary = ccBoundaryFromRuntime(runtime, child, env);
+    const decision = decideCcChildToolCall(boundary, toolName, toolInput, cwd);
+    if (decision !== null && !decision.allow) {
+      auditChildPathDenied(storageRoot, child, toolName, decision);
+      emitHookOutput(permissionDecisionOutput("deny", decision.reason));
+    }
+    return EXIT_OK;
+  } catch (error) {
+    // 守卫异常一律 fail closed：无法证明界内即拒绝。
+    emitHookOutput(
+      permissionDecisionOutput(
+        "deny",
+        `handoff 子进程边界守卫异常（fail closed）：${String(error)}`,
+      ),
+    );
+    return EXIT_OK;
+  }
 }
 
 export async function main(): Promise<number> {
@@ -88,14 +164,9 @@ export async function main(): Promise<number> {
   const child = detectHandoffChild(env);
   const toolName = input.tool_name ?? "";
 
-  // (a) 非目标工具＋非 handoff child：早退，不构建 runtime。
+  // (a) 非目标工具：handoff child 走 (c) 边界守卫，否则早退不构建 runtime。
   if (!isWorkspaceMemoryToolName(toolName)) {
-    if (child) {
-      const verdict = guardHandoffChildTool(input);
-      if (verdict !== null) {
-        emitHookOutput(permissionDecisionOutput("deny", verdict.reason));
-      }
-    }
+    if (child) return guardHandoffChildTool(input, child, env);
     return EXIT_OK;
   }
 

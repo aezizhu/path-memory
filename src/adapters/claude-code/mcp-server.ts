@@ -11,9 +11,9 @@
  *   §6.8 与 Pi 同源）；
  * - shared executeAction 依赖（进程内 per-file 队列、collab 装配、宿主名）。
  *
- * CcAgentExecutor 到 CC-4 才落地：本阶段注入抛错桩——agents/handoff/inbox
- * 的创建与查询照常可用（不触 executor），仅 accept 的实际子进程执行会以
- * 明确的 "CC-4 后可用" 错误失败，绝不伪造执行结果（never fake）。
+ * - CcAgentExecutor（CC-4）：accept 的实际子进程执行经
+ *   `claude -p --output-format stream-json` 落地（cc-agent-executor.ts），
+ *   storageRoot 定位每次 spawn 的 0600 子设置文件。
  *
  * 返回契约（§6.9）：成功＝结构化 envelope JSON；ToolError → isError＋
  * 错误 envelope 正文；degraded 通知经 notices 块必达用户。
@@ -25,7 +25,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { Value } from "typebox/value";
-import type { AgentExecutionHandle, AgentExecutorPort } from "../../core/ports/agent-executor-port.js";
+import { CcAgentExecutor } from "../../collaboration/cc-agent-executor.js";
 import { buildCollab } from "../shared/collab-wiring.js";
 import { EXTENSION_NAME, EXTENSION_VERSION } from "../shared/doctor-report.js";
 import { withSharedFileMutationQueue } from "../shared/file-mutation-queue.js";
@@ -58,17 +58,6 @@ export const CC_TOOL_DESCRIPTION =
   "使用准则：\n" +
   "- 用户明确要求记住某事时，调用 workspace_memory 的 write（layer=workspace, file=MEMORY.md, mutation=append）并填写 reason。\n" +
   "- workspace_memory 的自主学习只允许 propose 或 daily 层写入；不要尝试直接改写 master。";
-
-/** CcAgentExecutor（CC-4）落地前的诚实桩：spawn 即 reject，绝不伪造执行。 */
-export const CC_EXECUTOR_PENDING_MESSAGE =
-  "CcAgentExecutor 尚未落地（CC-4 后可用）：CC 宿主暂不能启动 handoff 目标子进程；" +
-  "agents/handoff/inbox 的创建与查询照常可用，accept 的实际执行请待 CC-4";
-
-class CcAgentExecutorStub implements AgentExecutorPort {
-  async spawn(): Promise<AgentExecutionHandle> {
-    throw new Error(CC_EXECUTOR_PENDING_MESSAGE);
-  }
-}
 
 function errorEnvelope(action: string, outcome: string, error: string): ToolEnvelope {
   return {
@@ -151,7 +140,8 @@ async function handleToolCall(
   const deps: ActionDeps = {
     getRuntime: () => build.runtime,
     queue: withSharedFileMutationQueue,
-    buildCollabHandles: (runtime) => buildCollab(runtime, new CcAgentExecutorStub()),
+    buildCollabHandles: (runtime) =>
+      buildCollab(runtime, new CcAgentExecutor({ storageRoot: build.storageRoot })),
     hostInfo: {
       hostName: "Claude Code",
       hostVersion: server.getClientVersion()?.version ?? "unknown",

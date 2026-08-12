@@ -7,7 +7,8 @@
  *   reason＋0600 单次 gate token 落盘；
  * - 全部高危动作 × 非交互（print／handoff-child）→ "deny" 且不写 token；
  * - export 目标违反 path-guard → 提前 "deny"；
- * - handoff-child 的非 workspace_memory 工具 → CC-4 骨架不表态。
+ * - handoff-child 的非 workspace_memory 工具：界内不表态（越界／失配
+ *   路径见 pre-tool-use-child-guard.test.ts，CC-4）。
  */
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
@@ -418,13 +419,15 @@ describe("CC PreToolUse high-risk gate (dist binary)", () => {
     assert.equal(fs.existsSync(gateTokenPath(fx.sandbox.storageRoot, SESSION, toolInput)), false);
   });
 
-  it("handoff-child: non-workspace_memory tools hit the CC-4 skeleton (no decision yet)", () => {
+  it("handoff-child: in-bounds non-workspace_memory tools pass the boundary guard silently", () => {
+    // CC-4 边界守卫已激活：界内命令（不触敏感根）不表态；越界拒绝与
+    // 失配中止由 pre-tool-use-child-guard.test.ts 全量覆盖。
     const result = run({ command: "cat /etc/hosts" }, {
       [ENV_HANDOFF_ID]: "h-gate",
       [ENV_EXPECTED_WORKSPACE]: fx.workspaceId,
     }, { tool_name: "Bash" });
     assert.equal(result.status, 0);
-    assert.equal(result.stdout.trim(), "", "CC-4 boundary guard is a skeleton in CC-3");
+    assert.equal(result.stdout.trim(), "", "in-bounds child tool call gets no decision");
   });
 
   it("export into a registered workspace root is denied up-front (path-guard verbatim)", () => {

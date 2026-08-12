@@ -31,8 +31,11 @@ export interface PiAgentExecutorOptions {
   readonly killGraceMs?: number;
 }
 
-/** 简单异步事件队列（producer 推入，consumer 以 for-await 消费）。 */
-class EventQueue {
+/**
+ * 简单异步事件队列（producer 推入，consumer 以 for-await 消费）。
+ * 导出供 cc-agent-executor 复用（CC-4：两个宿主执行器共用同一事件管道）。
+ */
+export class EventQueue {
   private readonly items: AgentExecutionEvent[] = [];
   private resolver: (() => void) | null = null;
   private closed = false;
