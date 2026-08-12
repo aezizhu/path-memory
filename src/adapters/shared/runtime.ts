@@ -26,7 +26,8 @@ import { createFsResolverEnv } from "../../storage/registry/resolver-env.js";
 import { readWorkspaceMeta } from "../../storage/registry/identity-projection.js";
 import { registryLayout } from "../../storage/registry/registry-paths.js";
 import { ProposalStore } from "../../storage/markdown/proposal-store.js";
-import { MasterStore, DEFAULT_MASTER_CONTENT } from "../../core/services/master-store.js";
+import { MasterStore } from "../../core/services/master-store.js";
+import { detectOnboardingNeed } from "../../core/services/onboarding.js";
 import { WorkspaceStore } from "../../core/services/workspace-store.js";
 import { GovernanceService } from "../../core/services/governance.js";
 import { resolveWorkspaceMatch } from "../../core/services/resolver.js";
@@ -401,14 +402,10 @@ export class WorkspaceMemoryRuntime {
       workspaceError: layers.workspaceError,
       retrieved,
       budget: this.configLoad.config.contextBudgetBytes,
-      onboarding: {
-        // 主记忆用户资料仍为骨架 → 从未设置。
-        master:
-          layers.master !== null &&
-          layers.master.user.content.trim() === DEFAULT_MASTER_CONTENT["USER.md"].trim(),
-        // 工作区 publicRole 为空 → 尚未定义用途（agentName 由目录名自动生成，不作为判据）。
-        workspace: layers.workspace !== null && layers.workspace.meta.publicRole.trim() === "",
-      },
+      // FR-03 首跑引导判定的单一真源（host-neutral，见 onboarding.ts）：
+      // master＝USER.md 仍为骨架或为空；workspace＝publicRole 为空。避免此处
+      // 内联判据与 onboarding.ts 分叉（空 USER.md 亦视为未设置，属正确语义）。
+      onboarding: detectOnboardingNeed(layers.master, layers.workspace),
     };
   }
 
