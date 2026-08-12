@@ -1,0 +1,29 @@
+== Adversarial verify #1: symlink-cwd mismatch probe (lastUserPrompt keying) ==
+date: 2026-08-12 13:00:32 +0800 (Asia/Singapore)
+claude version: 2.1.228 (Claude Code)
+launch: cd /tmp/ccsym-probe (symlink form; /tmp -> private/tmp) && claude -p ... --mcp-config probe
+sandbox: CLAUDE_CONFIG_DIR=/private/tmp/ccsym-probe/config (temp; run exited 'Not logged in' AFTER hook+MCP spawn, dumps written)
+
+-- hook stdin (UserPromptSubmit) --
+{"session_id":"b490ab92-6b8b-4421-baed-2891449ad63a","transcript_path":"/private/tmp/ccsym-probe/config/projects/-private-tmp-ccsym-probe/b490ab92-6b8b-4421-baed-2891449ad63a.jsonl","cwd":"/private/tmp/ccsym-probe","prompt_id":"fef1cf94-b88b-4a5d-ac41-d1aea8dd4363","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"reply with just: ok"}
+
+
+-- hook env: CLAUDE_PROJECT_DIR / PWD / pwd -P --
+/private/tmp/ccsym-probe
+/tmp/ccsym-probe
+/private/tmp/ccsym-probe
+
+-- MCP server process dump (process.cwd / CLAUDE_PROJECT_DIR / PWD) --
+{
+  "cwd": "/private/tmp/ccsym-probe",
+  "CLAUDE_PROJECT_DIR": "/private/tmp/ccsym-probe",
+  "PWD": "/tmp/ccsym-probe"
+}
+
+== Conclusion ==
+Writer key (hook stdin cwd)        = /private/tmp/ccsym-probe  (realpath form)
+MCP reader key (CLAUDE_PROJECT_DIR) = /private/tmp/ccsym-probe  (SET in MCP env; realpath form)
+MCP reader fallback (process.cwd)   = /private/tmp/ccsym-probe  (realpath form)
+CC (Node) sources cwd from getcwd(), never $PWD -> symlink form is never emitted in any key source.
+cwdHash(path.resolve) over identical strings -> identical hash -> prompt file always found.
+Finding's trigger premise (writer keys symlink form, reader keys realpath form) does not occur on CC 2.1.228.

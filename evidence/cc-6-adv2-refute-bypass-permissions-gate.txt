@@ -1,0 +1,67 @@
+Adversarial verifier #2 — refutation evidence for finding:
+"High-risk gate ignores permission_mode: fail-open risk under bypassPermissions"
+(src/adapters/claude-code/hooks/pre-tool-use.ts:200/213)
+
+Date: 2026-08-12 (Asia/Singapore)
+Method: static extraction from the locally installed Claude Code binary
+  /Users/aezi/.local/share/claude/versions/2.1.227 (Mach-O arm64, embedded JS bundle),
+  same methodology the approved plan declares authoritative
+  (~/.claude/plans/rustling-greeting-cloud.md line 9: "CC 2.1.227 机制从本机安装二进制提取").
+Extraction commands (all exit 0): rg -a -o '<pattern>' over the binary; offsets via grep -abo.
+
+CLAIM UNDER TEST: in a tui session with permission_mode=bypassPermissions, CC might
+auto-resolve the hook's permissionDecision:"ask", silently consuming the just-issued
+gate token with zero human review (fail-open).
+
+FINDING OF FACT: CC 2.1.227 does NOT auto-resolve hook-originated "ask" in any
+permission mode. The bypassPermissions auto-allow lives exclusively in the rule/mode
+pipeline (k5t -> bK_), which is structurally skipped when a PreToolUse hook decision
+exists. Chain, verbatim from the binary:
+
+1) Hook output mapping (permissionDecision -> permissionBehavior):
+   if(e.hookSpecificOutput?.hookEventName==="PreToolUse"&&e.hookSpecificOutput.permissionDecision)
+   switch(...){case"allow":...;case"deny":...;case"ask":u.permissionBehavior="ask";break;...}
+
+2) Multi-hook aggregation (deny > defer > ask > allow):
+   case"ask":if(Y!=="deny"&&Y!=="defer")Y="ask";break;
+
+3) WSn (hook-result arbiter). With hook behavior "ask" and no matching user deny/ask
+   rule for the tool (JEt=checkRuleBasedPermissions returns nothing for an MCP tool
+   with no configured rules), the hook decision is passed VERBATIM as the 6th arg to
+   canUseTool:
+   return{decision:await o(t,c,n,i,s,e),input:c}
+
+4) TUI canUseTool (factory blh, wired as canUseTool:yI=Slh(X3e) in the REPL;
+   dPv=async(oYe,zor,fKn,pPv,lUl,fPv)=>...):
+   return(fPv!==void 0?Promise.resolve(fPv):k5t(oYe,zor,fKn,pPv,lUl,aUl,pKn)).then(...)
+   => when the hook decision fPv is present, k5t is NEVER called. k5t->bK_ is the ONLY
+   place holding the bypass auto-allow:
+   p=d==="bypassPermissions"||d==="plan"&&u.isBypassPermissionsModeAvailable;
+   ...if(p)return{behavior:"allow",...,decisionReason:{type:"mode",mode:d}}
+   Since k5t is skipped, this mode-based allow can never touch a hook "ask".
+
+5) In the .then, switch(Fq.behavior){...case"ask": -> awaitAutomatedChecksBeforeDialog
+   runs only DIn (PermissionRequest hooks; no mode-based auto-accept — verified body:
+   it only calls ctx.runHooks and returns null on failure), then renders the
+   permission dialog (sUl). The dialog is shown regardless of permission mode.
+   Same skip-k5t structure covers acceptEdits: its auto-accept also lives in the
+   mode pipeline, so a hook "ask" still prompts under acceptEdits.
+
+6) Headless default canUseTool Ox=hasPermissionsToUseTool:
+   Ox=async(e,t,r,n,o,i)=>{if(i)return i;return k5t(...)} — a hook "ask" is returned
+   as the final decision; caller treats behavior!=="allow" as denial in print mode.
+   Independently, pre-tool-use.ts already denies (no token issued) whenever
+   toCcHostMode(env)!=="tui" (print/handoff-child/unknown -> print, fail closed),
+   so no token exists in any non-interactive context.
+
+CONCLUSION: the finding's fail-open scenario (bypass auto-consumes the ask + token)
+cannot occur on the pinned CC version: a PreToolUse hook "ask" always surfaces the
+interactive dialog in the TUI, in every permission mode including bypassPermissions
+and acceptEdits; non-interactive contexts never receive a token at all. The token is
+single-use with TTL 600s and CcConfirmation fails closed without it. permission_mode
+is plumbed (cc-ports.ts CcHostContext.permissionMode) as informational context, and
+the approved plan (line 54) defines gate interactivity by host mode, not
+permission_mode; the plan nowhere requires bypassPermissions handling. Residual note
+(non-blocking, severity Info): tests exercise only permission_mode="default"; a
+regression test pinning "hook ask survives bypassPermissions" would guard against
+future CC behavior drift, but the current High/fail-open claim is refuted.

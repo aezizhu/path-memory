@@ -79,6 +79,13 @@ export interface CcGateToken {
   readonly inputHash: string;
   /** 签发时判定的高危动作（审计与调试用；消费匹配只看 inputHash）。 */
   readonly action: string;
+  /**
+   * 用户批准的那份 diff 所依据的层与 revision（gate-preview 的 GatePin）。
+   * 消费侧比对当前 revision，不一致即拒绝——批准与执行之间该层被并发写入
+   * 时，已批准的 diff 不再描述将要发生的变更（TOCTOU 闭合点）。
+   * null＝该动作不改记忆层内容（export／rebind／accept），无漂移语义。
+   */
+  readonly pin: { readonly layer: "master" | "workspace"; readonly revision: number } | null;
   readonly issuedAt: string;
   readonly issuedAtMs: number;
   readonly expiresAtMs: number;
@@ -91,12 +98,14 @@ export function issueGateToken(
   toolInput: Record<string, unknown>,
   action: string,
   epochMs: number = Date.now(),
+  pin: CcGateToken["pin"] = null,
 ): CcGateToken {
   const token: CcGateToken = {
     schemaVersion: 1,
     sessionId,
     inputHash: gateInputHash(toolInput),
     action,
+    pin,
     issuedAt: nowSingaporeIso(epochMs),
     issuedAtMs: epochMs,
     expiresAtMs: epochMs + CC_GATE_TTL_MS,
@@ -118,7 +127,16 @@ function readTokenFile(filePath: string): CcGateToken | null {
     ) {
       return null;
     }
-    return parsed as CcGateToken;
+    // pin 缺失／畸形一律折叠为 null 前必须先确认它不是"本应有 pin 却被
+    // 篡改掉"——但 token 文件在 0700 根下且单次使用，此处按结构校验：
+    // 非 null 时必须是完整 pin，否则整个 token 判废（fail closed）。
+    if (parsed.pin !== undefined && parsed.pin !== null) {
+      const pin = parsed.pin as Partial<NonNullable<CcGateToken["pin"]>>;
+      if ((pin.layer !== "master" && pin.layer !== "workspace") || typeof pin.revision !== "number") {
+        return null;
+      }
+    }
+    return { ...(parsed as CcGateToken), pin: parsed.pin ?? null };
   } catch {
     return null;
   }

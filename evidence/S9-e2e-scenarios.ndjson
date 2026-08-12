@@ -1,13 +1,13 @@
-{"seq":1,"scenario":1,"title":"首次进入 A 自动建 Agent，A 内零新记忆文件","verdict":"PASS","at":"2026-08-12T12:35:34.346+08:00","workspaceId":"0dd8509f-0f8d-4482-8c7c-2e28b029ac2e","wsAFiles":["README.md"]}
-{"seq":2,"scenario":2,"title":"A 能读取 Master（M1 注入并可回答）","verdict":"PASS","at":"2026-08-12T12:35:34.346+08:00","answer":"CTX-HIT:master-m1"}
-{"seq":3,"scenario":3,"title":"A 写 A1，重启后仍能读取","verdict":"PASS","at":"2026-08-12T12:35:35.784+08:00","searchHits":1}
-{"seq":4,"scenario":4,"title":"B 能读取 Master，但不能读取 A1","verdict":"PASS","at":"2026-08-12T12:35:36.503+08:00","workspaceIdB":"d0595ff6-c528-42ac-9d51-3bf81b7165f6"}
-{"seq":5,"scenario":5,"title":"B 写 B1，A 不能读取","verdict":"PASS","at":"2026-08-12T12:35:37.929+08:00"}
-{"seq":6,"scenario":6,"title":"Master promote 未确认时 hash 不变","verdict":"PASS","at":"2026-08-12T12:35:39.346+08:00","proposalId":"p-1786509338629-eecb5ef8","promoteOutcome":"denied","promoteIsError":true,"masterRevision":1}
-{"seq":7,"scenario":7,"title":"A handoff 到 B，B 只收到最小任务包","verdict":"PASS","at":"2026-08-12T12:35:40.143+08:00","handoffId":"cfe4f0f3-5ee3-4d97-a407-1b5886f5ae26","fromA":"0dd8509f-0f8d-4482-8c7c-2e28b029ac2e","toB":"d0595ff6-c528-42ac-9d51-3bf81b7165f6"}
-{"seq":8,"scenario":8,"title":"footer、doctor 和模型回答的 workspace ID 一致","verdict":"PASS","at":"2026-08-12T12:35:40.851+08:00","workspaceId":"0dd8509f-0f8d-4482-8c7c-2e28b029ac2e","agentName":"ws-A"}
-{"seq":9,"scenario":9,"title":"disable extension 后 Pi 正常","verdict":"PASS","at":"2026-08-12T12:35:41.206+08:00","tools":4}
-{"seq":10,"scenario":10,"title":"restore extension 后完整重启并恢复记忆","verdict":"PASS","at":"2026-08-12T12:35:41.914+08:00","searchHits":1}
-{"seq":11,"scenario":11,"title":"Master M2 在 A、B 新 session 生效且零复制","verdict":"PASS","at":"2026-08-12T12:35:43.334+08:00","revisionBefore":1,"revisionAfter":2}
-{"seq":12,"scenario":12,"title":"记忆目录只读时 write 返回 isError","verdict":"PASS","at":"2026-08-12T12:35:44.041+08:00","errorShown":true}
-{"seq":13,"scenario":13,"title":"handoff 子进程读取 A 私有记忆失败并留审计","verdict":"PASS","at":"2026-08-12T12:35:44.749+08:00","deniedAuditLines":1}
+{"seq":1,"scenario":1,"title":"首次进入 A 自动建 Agent，A 内零新记忆文件","verdict":"PASS","at":"2026-08-12T16:37:54.799+08:00","workspaceId":"d4e25c29-2810-456f-a1a3-15ff517d7b61","wsAFiles":["README.md"]}
+{"seq":2,"scenario":2,"title":"A 能读取 Master（M1 注入并可回答）","verdict":"PASS","at":"2026-08-12T16:37:54.799+08:00","answer":"CTX-HIT:master-m1"}
+{"seq":3,"scenario":3,"title":"A 写 A1，重启后仍能读取","verdict":"PASS","at":"2026-08-12T16:37:56.226+08:00","searchHits":1}
+{"seq":4,"scenario":4,"title":"B 能读取 Master，但不能读取 A1","verdict":"PASS","at":"2026-08-12T16:37:56.940+08:00","workspaceIdB":"27f537a2-16bf-4f2e-aa1e-655357a4bdde"}
+{"seq":5,"scenario":5,"title":"B 写 B1，A 不能读取","verdict":"PASS","at":"2026-08-12T16:37:58.367+08:00"}
+{"seq":6,"scenario":6,"title":"Master promote 未确认时 hash 不变","verdict":"PASS","at":"2026-08-12T16:37:59.784+08:00","proposalId":"p-1786523879060-72c0d707","promoteOutcome":"denied","promoteIsError":true,"masterRevision":1}
+{"seq":7,"scenario":7,"title":"A handoff 到 B，B 只收到最小任务包","verdict":"PASS","at":"2026-08-12T16:38:00.581+08:00","handoffId":"cc37f62f-2fe3-4f88-9813-a0fa2810947f","fromA":"d4e25c29-2810-456f-a1a3-15ff517d7b61","toB":"27f537a2-16bf-4f2e-aa1e-655357a4bdde"}
+{"seq":8,"scenario":8,"title":"footer、doctor 和模型回答的 workspace ID 一致","verdict":"PASS","at":"2026-08-12T16:38:01.285+08:00","workspaceId":"d4e25c29-2810-456f-a1a3-15ff517d7b61","agentName":"ws-A"}
+{"seq":9,"scenario":9,"title":"disable extension 后 Pi 正常","verdict":"PASS","at":"2026-08-12T16:38:01.640+08:00","tools":4}
+{"seq":10,"scenario":10,"title":"restore extension 后完整重启并恢复记忆","verdict":"PASS","at":"2026-08-12T16:38:02.345+08:00","searchHits":1}
+{"seq":11,"scenario":11,"title":"Master M2 在 A、B 新 session 生效且零复制","verdict":"PASS","at":"2026-08-12T16:38:03.774+08:00","revisionBefore":1,"revisionAfter":2}
+{"seq":12,"scenario":12,"title":"记忆目录只读时 write 返回 isError","verdict":"PASS","at":"2026-08-12T16:38:04.486+08:00","errorShown":true}
+{"seq":13,"scenario":13,"title":"handoff 子进程读取 A 私有记忆失败并留审计","verdict":"PASS","at":"2026-08-12T16:38:05.186+08:00","deniedAuditLines":1}

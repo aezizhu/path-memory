@@ -32,6 +32,7 @@ import { WORKSPACE_MEMORY_TOOL_NAME } from "../../shared/memory-actions.js";
 import {
   auditChildPathDenied,
   ccBoundaryFromRuntime,
+  ccGrantedToolNames,
   decideCcChildToolCall,
 } from "../handoff-guard.js";
 import { ccToolCategory } from "../cc-tool-names.js";
@@ -103,9 +104,11 @@ function guardHandoffChildTool(
   env: NodeJS.ProcessEnv,
 ): number {
   const toolName = input.tool_name ?? "";
-  // 无路径语义的工具（Task/WebFetch/TodoWrite…）不表态、不构建 runtime；
-  // memory 面由 (b) 高危门控＋runtime 治理覆盖。
-  if (ccToolCategory(toolName) === "other") return EXIT_OK;
+  // memory 面（MCP workspace_memory）由 (b) 高危门控＋runtime 治理覆盖，
+  // 不在此表态；其余一切工具——含 WebFetch／WebSearch／Task／第三方 mcp__*
+  // ——都必须经授权判定，未授予即拒绝（--allowedTools 与用户全局 allow 取
+  // 并集，不能当硬沙箱用）。
+  if (ccToolCategory(toolName) === "memory") return EXIT_OK;
   const cwd = input.cwd ?? env.CLAUDE_PROJECT_DIR ?? process.cwd();
   try {
     const { runtime, storageRoot } = buildCcRuntime({
@@ -140,7 +143,8 @@ function guardHandoffChildTool(
     const toolInput =
       typeof input.tool_input === "object" && input.tool_input !== null ? input.tool_input : {};
     const boundary = ccBoundaryFromRuntime(runtime, child, env);
-    const decision = decideCcChildToolCall(boundary, toolName, toolInput, cwd);
+    const granted = ccGrantedToolNames(storageRoot, child);
+    const decision = decideCcChildToolCall(boundary, toolName, toolInput, cwd, granted);
     if (decision !== null && !decision.allow) {
       auditChildPathDenied(storageRoot, child, toolName, decision);
       emitHookOutput(permissionDecisionOutput("deny", decision.reason));
@@ -210,7 +214,15 @@ export async function main(): Promise<number> {
 
     // 交互：签发单次使用 token（TTL 600s），MCP 内 CcConfirmation 原子消费。
     sweepExpiredGateTokens(storageRoot);
-    issueGateToken(storageRoot, input.session_id ?? "", toolInput, preview.action);
+    // pin＝预览所依据的层与 revision：消费侧核对漂移（TOCTOU 闭合）。
+    issueGateToken(
+      storageRoot,
+      input.session_id ?? "",
+      toolInput,
+      preview.action,
+      Date.now(),
+      preview.pin,
+    );
     emitHookOutput(permissionDecisionOutput("ask", renderConfirmationReason(preview)));
     return EXIT_OK;
   } catch (error) {

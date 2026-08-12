@@ -1,0 +1,9 @@
+== adversarial verifier #1: relative env storage-root probe (re-run) ==
+probe: resolveSharedStorageRoot({PATH_MEMORY_ROOT:'rel-store'}, fake home/probe) under two cwds
+/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/av1/cwdA -> /private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/av1/cwdA/rel-store PATH_MEMORY_ROOT
+/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/av1/cwdB -> /private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/av1/cwdB/rel-store PATH_MEMORY_ROOT
+probe exit: 0
+config-guard.ts:41 -> path.resolve(userGlobalOverride) (cwd-relative)
+cc-agent-executor.ts:282-283 -> cwd: spec.cwd (target workspace), env: {...process.env, ...spec.env}
+grep isAbsolute in storage-root path: none (only data-boundary.ts/path-guard.ts, unrelated)
+tests/unit/shared-storage-root.test.ts:130-140 exercises relative values but only asserts path.isAbsolute(output) — trivially true under path.resolve; cwd-independence never asserted

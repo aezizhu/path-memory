@@ -1,0 +1,39 @@
+Adversarial verifier #2 — finding: denied-ask gate token survives on disk, consumption checks neither session nor approval fact
+Date: 2026-08-12 (Asia/Singapore)
+
+Attempted refutation FAILED. Every load-bearing claim verified against source:
+
+1. Token issued BEFORE ask is emitted:
+   src/adapters/claude-code/hooks/pre-tool-use.ts:213  issueGateToken(storageRoot, input.session_id ?? "", toolInput, preview.action);
+   src/adapters/claude-code/hooks/pre-tool-use.ts:214  emitHookOutput(permissionDecisionOutput("ask", ...));
+   CC has no approve/deny hook event (gate-token.ts:15 comment + plan §Confirmation both state this),
+   so a token from a DENIED popup remains on disk unchanged.
+
+2. TTL = 10 minutes:
+   src/adapters/claude-code/gate-token.ts:25  export const CC_GATE_TTL_MS = 600_000;
+   sweepExpiredGateTokens removes only expired tokens; nothing revokes a denied-ask token early.
+
+3. Consumption matches inputHash only — no sessionId comparison, no ask-vs-approved distinction:
+   src/adapters/claude-code/gate-token.ts:159  if (peek === null || peek.inputHash !== inputHash) continue;
+   Token stores sessionId (line 77) but consumeGateToken never compares it (MCP side has sessionId=null
+   per plan §已标注非1:1项). CcConfirmation (cc-ports.ts:148) passes only storageRoot+toolInput+now.
+
+4. PreToolUse hook timeout = 30s:
+   hooks/hooks.json PreToolUse entry: "timeout": 30
+   The in-hook try/catch fail-closed (pre-tool-use.ts:216-226) cannot cover process-level timeout/kill;
+   per CC 2.1.227 hook semantics only exit code 2 / explicit deny blocks — a timed-out or crashed hook
+   is a non-blocking error and CC falls through to normal permission evaluation. CC permission rules are
+   per tool name (mcp__workspace-memory__workspace_memory), so a prior allowlist (plausible given
+   high-frequency status/read calls) covers write master too -> tool executes with no popup and
+   CcConfirmation.confirm consumes the residual denied-ask token -> outcome "approved".
+
+5. The comment defenses cover only complementary cases, not this one:
+   - "每次同参重试都会重新经过 PreToolUse ask" (gate-token.ts:16-17) assumes the hook process runs to completion;
+   - "用户删 hook 也 fail closed" (gate-token.ts:12, cc-ports.ts:117) covers the NO-token case only —
+     here a token exists precisely because a denied ask left one behind.
+
+Conclusion: finding CONFIRMED (refuted=false). Severity Medium is calibrated: exploitation needs the
+conjunction (denied high-risk ask with identical input within 10 min) x (hook timeout/crash on retry)
+x (tool allowlisted), but the gate is a security boundary and a user's explicit DENY leaving a live
+approval credential violates its stated fail-closed contract. Suggested fixes in the finding
+(short TTL / bind to tool_use_id / session binding via handshake) are consistent with the code structure.

@@ -33,13 +33,13 @@ import { extractReportCandidate, validateReportBack } from "./report-back.js";
 import {
   ENV_EXPECTED_WORKSPACE,
   ENV_HANDOFF_DEPTH,
+  effectiveAllowlist as computeEffectiveAllowlist,
   ENV_HANDOFF_FILE,
   ENV_HANDOFF_ID,
   HANDOFF_CHILD_INSTRUCTION,
   renderTaskPacket,
   WORKSPACE_MISMATCH_EXIT_CODE,
   WORKSPACE_MISMATCH_MARKER,
-  WRITE_TOOL_NAMES,
 } from "./handoff-protocol.js";
 
 /** maxParallel 触顶：不做状态转换，调用方可稍后重试（envelope 留 accepted）。 */
@@ -142,22 +142,9 @@ export class HandoffBroker {
     return { ok: true, detail: "preflight ok" };
   }
 
-  /** 有效工具 allowlist（§10.3：写工具仅 writeGrant 有效期内按凭据解锁）。 */
+  /** 有效工具 allowlist（§10.3）；判定逻辑见 handoff-protocol 的单一真源。 */
   effectiveAllowlist(envelope: HandoffEnvelope): string[] {
-    const grant = envelope.writeGrant;
-    const grantValid =
-      grant !== null &&
-      grant.handoffId === envelope.handoffId &&
-      Date.parse(grant.expiresAt) > this.clock();
-    const tools = envelope.allowedTools.filter(
-      (t) => grantValid || !WRITE_TOOL_NAMES.includes(t),
-    );
-    if (grantValid) {
-      for (const t of [...grant.tools, "workspace_memory"]) {
-        if (!tools.includes(t)) tools.push(t);
-      }
-    }
-    return tools;
+    return computeEffectiveAllowlist(envelope, this.clock());
   }
 
   /**

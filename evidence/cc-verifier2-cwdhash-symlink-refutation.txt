@@ -1,0 +1,32 @@
+# Adversarial verifier #2 — refutation probe: cwdHash symlink divergence
+# 2026-08-12 13:01:14 +0800 (Asia/Singapore)
+# claude binary: /Users/aezi/.local/bin/claude (2.1.228 (Claude Code))
+#
+# Claim under test: hook stdin cwd (lastUserPrompt writer key) can arrive in
+# symlink form while MCP server reads CLAUDE_PROJECT_DIR ?? process.cwd() in
+# realpath form -> cwdHash mismatch -> prompt invisible to MCP.
+#
+# Method: temp CLAUDE_CONFIG_DIR sandbox (live-smoke.sh recipe, creds seeded
+# from keychain and wiped). Project dir real-proj plus symlink link-proj ->
+# real-proj. bash cd into the SYMLINK form (logical $PWD kept symlink form),
+# then claude -p with SessionStart+UserPromptSubmit probe hooks and a probe
+# stdio MCP server dumping spawn-time process.cwd()/CLAUDE_PROJECT_DIR/PWD.
+#
+## Shell launch state
+logical PWD:  .../cwdprobe/link-proj  (symlink form)
+physical pwd: .../cwdprobe/real-proj
+
+## probe.ndjson (verbatim)
+{"kind":"mcp-spawn","processCwd":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","env":{"CLAUDE_PROJECT_DIR":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","PWD":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/link-proj"}}
+{"kind":"hook","argv2":"SessionStart","stdin":{"session_id":"bbbed08d-a9a1-4932-a472-1e267f471eb2","transcript_path":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/claude-config/projects/-private-tmp-claude-501--Users-aezi-Desktop-Pi--------20d790bb-ba70-41ed-b7b1-cb5d77fcb124-scratchpad-cwdprobe-real-proj/bbbed08d-a9a1-4932-a472-1e267f471eb2.jsonl","cwd":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","hook_event_name":"SessionStart","source":"startup"},"processCwd":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","env":{"CLAUDE_PROJECT_DIR":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","PWD":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/link-proj"}}
+{"kind":"hook","argv2":"UserPromptSubmit","stdin":{"session_id":"bbbed08d-a9a1-4932-a472-1e267f471eb2","transcript_path":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/claude-config/projects/-private-tmp-claude-501--Users-aezi-Desktop-Pi--------20d790bb-ba70-41ed-b7b1-cb5d77fcb124-scratchpad-cwdprobe-real-proj/bbbed08d-a9a1-4932-a472-1e267f471eb2.jsonl","cwd":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","prompt_id":"2beeaf60-5b14-4155-8da0-33b0b7709bc2","permission_mode":"default","hook_event_name":"UserPromptSubmit","prompt":"Reply with exactly: ok"},"processCwd":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","env":{"CLAUDE_PROJECT_DIR":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/real-proj","PWD":"/private/tmp/claude-501/-Users-aezi-Desktop-Pi-------/20d790bb-ba70-41ed-b7b1-cb5d77fcb124/scratchpad/cwdprobe/link-proj"}}
+
+## Findings
+1. hook stdin cwd (SessionStart AND UserPromptSubmit) = real-proj PHYSICAL path.
+2. CLAUDE_PROJECT_DIR in hook env = real-proj PHYSICAL path.
+3. MCP server process.cwd() = real-proj PHYSICAL path (kernel getcwd is symlink-free).
+4. CLAUDE_PROJECT_DIR IS present in the MCP server env = real-proj PHYSICAL path.
+5. Only $PWD retained the symlink form; CC does not consume $PWD for any cwd it hands out.
+=> writer key == reader key in both reader branches; cwdHash(path.resolve) collision-free
+   here because no CC channel ever delivers the symlink form. Claimed failure scenario
+   cannot be produced on the authoritative local CC binary. Finding REFUTED.

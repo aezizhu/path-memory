@@ -1,0 +1,60 @@
+== adv-verifier-2: handoff child memory-face binding bypass — verification (2026-08-12, Asia/Singapore) ==
+
+-- all expectedWorkspaceId comparison sites --
+src/adapters/claude-code/hooks/session-start.ts:54:    if (child && runtime.workspaceId !== child.expectedWorkspaceId) {
+src/adapters/claude-code/hooks/pre-tool-use.ts:117:    if (runtime.workspaceId !== child.expectedWorkspaceId) {
+src/adapters/pi/handoff-child.ts:51:  if (resolved === child.expectedWorkspaceId) return true;
+
+-- mcp-server.ts: handoff detection present? --
+0
+0 hits: no binding check in MCP server
+
+-- pre-tool-use.ts dispatch (memory tool skips child guard) --
+  const child = detectHandoffChild(env);
+  const toolName = input.tool_name ?? "";
+
+  // (a) 非目标工具：handoff child 走 (c) 边界守卫，否则早退不构建 runtime。
+  if (!isWorkspaceMemoryToolName(toolName)) {
+    if (child) return guardHandoffChildTool(input, child, env);
+    return EXIT_OK;
+  }
+
+  // (b) workspace_memory 高危门控。非候选动作（status/read/search/propose
+  // 等）不表态、不构建 runtime。
+  const toolInput =
+    typeof input.tool_input === "object" && input.tool_input !== null ? input.tool_input : {};
+  const rawAction = toolInput.action;
+  if (typeof rawAction !== "string" || !HIGH_RISK_CANDIDATE_ACTIONS.has(rawAction)) {
+    return EXIT_OK;
+  }
+
+-- Pi child guard default branch (memory tool not intercepted, but Pi runtime is session-pinned) --
+    let decision: BoundaryDecision = { allow: true };
+    const input = event.input as Record<string, unknown>;
+    switch (event.toolName) {
+      case "read":
+      case "grep":
+      case "find":
+      case "ls": {
+        const target = pathOfInput(input);
+        decision = decideChildRead(boundary, target ?? cwd, cwd);
+        break;
+      }
+      case "write":
+      case "edit": {
+        const target = pathOfInput(input);
+        decision = target
+          ? decideChildWrite(boundary, target, cwd)
+          : { allow: false, reason: "write/edit 缺少 path 参数", attemptedPath: "" };
+        break;
+      }
+      case "bash": {
+        const command = typeof input.command === "string" ? input.command : "";
+        decision = decideChildBash(boundary, command);
+        break;
+      }
+      default:
+        return undefined;
+    }
+
+VERDICT: finding CONFIRMED (not refuted). Memory-face binding enforced only at session-start.ts:54; per-call cwd re-resolution in mcp-server.ts:125-133 unvalidated; pre-tool-use (b) never compares child.expectedWorkspaceId (variable computed at :164, unused on memory branch).

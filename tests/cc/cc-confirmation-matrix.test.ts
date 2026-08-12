@@ -139,3 +139,70 @@ describe("CcConfirmation × 全部高危操作矩阵", () => {
     if (decision.outcome === "denied") assert.equal(decision.reason, "non-interactive");
   });
 });
+
+/**
+ * pin 漂移核对（High 修复）：用户批准的 diff 依据 ask 时刻的层 revision，
+ * 执行时刻该层若已被并发写入（另一 CC 会话或 Pi 侧），已批准的 diff 不再
+ * 描述将要发生的变更——必须拒绝而不是让 CAS 平凡通过后静默覆盖。
+ */
+describe("CcConfirmation × gate pin 漂移（TOCTOU 闭合）", () => {
+  const PINNED: Record<string, unknown> = { action: "write", layer: "master", file: "MEMORY.md" };
+
+  it("revision 未变：approved", async () => {
+    const root = tmpRoot("pin-stable");
+    issueGateToken(root, "s", PINNED, "write-master", Date.now(), { layer: "master", revision: 7 });
+    const confirmation = new CcConfirmation({
+      storageRoot: root,
+      toolInput: PINNED,
+      currentRevisions: () => ({ master: 7, workspace: 3 }),
+    });
+    assert.equal((await confirmation.confirm(request("write-master"))).outcome, "approved");
+  });
+
+  it("被批准层在批准后被并发写入：denied(gate-stale-revision)，不放行覆盖", async () => {
+    const root = tmpRoot("pin-drift");
+    issueGateToken(root, "s", PINNED, "write-master", Date.now(), { layer: "master", revision: 7 });
+    const confirmation = new CcConfirmation({
+      storageRoot: root,
+      toolInput: PINNED,
+      currentRevisions: () => ({ master: 8, workspace: 3 }),
+    });
+    const decision = await confirmation.confirm(request("write-master"));
+    assert.equal(decision.outcome, "denied");
+    assert.ok(
+      decision.outcome === "denied" && decision.reason.includes("gate-stale-revision"),
+      `reason: ${decision.outcome === "denied" ? decision.reason : ""}`,
+    );
+  });
+
+  it("另一层变动不误伤被 pin 的层", async () => {
+    const root = tmpRoot("pin-other-layer");
+    issueGateToken(root, "s", PINNED, "write-master", Date.now(), { layer: "master", revision: 7 });
+    const confirmation = new CcConfirmation({
+      storageRoot: root,
+      toolInput: PINNED,
+      currentRevisions: () => ({ master: 7, workspace: 99 }),
+    });
+    assert.equal((await confirmation.confirm(request("write-master"))).outcome, "approved");
+  });
+
+  it("无法读取当前 revision：denied(fail closed)", async () => {
+    const root = tmpRoot("pin-unverifiable");
+    issueGateToken(root, "s", PINNED, "write-master", Date.now(), { layer: "master", revision: 7 });
+    const confirmation = new CcConfirmation({ storageRoot: root, toolInput: PINNED });
+    const decision = await confirmation.confirm(request("write-master"));
+    assert.equal(decision.outcome, "denied");
+    assert.ok(decision.outcome === "denied" && decision.reason.includes("gate-stale-unverifiable"));
+  });
+
+  it("pin=null（export／rebind／accept 等不改记忆层内容）：不做漂移核对", async () => {
+    const root = tmpRoot("pin-null");
+    issueGateToken(root, "s", PINNED, "export", Date.now(), null);
+    const confirmation = new CcConfirmation({
+      storageRoot: root,
+      toolInput: PINNED,
+      currentRevisions: () => ({ master: 999, workspace: 999 }),
+    });
+    assert.equal((await confirmation.confirm(request("export"))).outcome, "approved");
+  });
+});

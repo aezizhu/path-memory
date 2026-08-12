@@ -73,10 +73,18 @@ export function buildCcRuntime(spec: CcRuntimeSpec): CcRuntimeBuild {
     env,
   });
   const status = new CcStatus();
+  // currentRevisions 惰性引用 runtime（confirm 只在执行中调用，届时已装配）：
+  // token 的 pin 与执行时刻 revision 比对，漂移即拒绝（TOCTOU 闭合）。
+  let assembled: WorkspaceMemoryRuntime | null = null;
   const confirmation = new CcConfirmation({
     storageRoot: rootDecision.storageRoot,
     toolInput: spec.gateToolInput ?? null,
     ...(spec.clock ? { now: spec.clock } : {}),
+    currentRevisions: () => {
+      if (assembled === null) return { master: null, workspace: null };
+      const revisions = assembled.currentRevisions();
+      return { master: revisions.master ?? null, workspace: revisions.workspace ?? null };
+    },
   });
   const runtime = WorkspaceMemoryRuntime.create({
     storageRoot: rootDecision.storageRoot,
@@ -86,6 +94,7 @@ export function buildCcRuntime(spec: CcRuntimeSpec): CcRuntimeBuild {
     ...(spec.clock ? { clock: spec.clock } : {}),
     access: spec.access ?? "full",
   });
+  assembled = runtime;
   return {
     runtime,
     storageRoot: rootDecision.storageRoot,

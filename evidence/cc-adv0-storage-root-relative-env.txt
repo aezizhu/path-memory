@@ -1,0 +1,46 @@
+Adversarial verifier #0 — finding: "Relative PATH_MEMORY_ROOT / PI_CODING_AGENT_DIR resolves against
+each process's cwd" (src/adapters/shared/storage-root.ts, Medium)
+
+VERDICT: REFUTED (mechanism factually true, but not a defect against the authoritative spec; one
+factual claim in the finding is false; proposed fix would violate the plan's Pi-alignment mandate)
+
+Checks performed (all conclusions from command output / file reads):
+
+1. Mechanism check — TRUE as stated:
+   - config-guard.ts:41 `path.resolve(userGlobalOverride)` is cwd-dependent for relative input.
+   - broker.ts:195-200 spawn env carries only PI_WSM_* metadata (no storage root); cc-agent-executor.ts:283
+     `env: { ...process.env, ...spec.env }` inherits the raw parent env value into the child at
+     cwd=targetRoot. A relative value therefore re-resolves per process cwd.
+
+2. Finding's test-coverage claim — FALSE:
+   - tests/unit/shared-storage-root.test.ts, hygiene block, test "results are always absolute
+     (config-guard normalization)" explicitly iterates
+       { PATH_MEMORY_ROOT: "relative/root" } and { PI_CODING_AGENT_DIR: "relative/agent" }
+     and asserts absolutization. Relative values ARE covered; the normalization is codified as
+     intended behavior (module header: "全部经 config-guard.resolveStorageRoot 归一化(绝对路径)").
+
+3. Branch-2 semantics are plan-mandated alignment with upstream Pi, verified empirically:
+   $ node --input-type=module -e 'import { getAgentDir } from ".../pi-coding-agent/dist/config.js";
+     process.env.PI_CODING_AGENT_DIR = "rel-store"; console.log(getAgentDir());'
+   Output: "rel-store"   (exit=0)
+   Upstream Pi getAgentDir()/normalizePath pass a relative env value through RAW — Pi itself is
+   cwd-dependent (at every fs op) for such input. The plugin resolving once per process is no worse
+   than and aligned with the host authority. Rejecting relative PI_CODING_AGENT_DIR (the finding's
+   proposed fix) would diverge from Pi: Pi runs with the store while the CC plugin fails closed —
+   breaking the plan requirement (rustling-greeting-cloud.md §共享中央存储, branch 2: "Pi 沙箱内的
+   CC 进程自动同沙箱" / storage-root.ts: "保证与 Pi 侧解析同一目录").
+
+4. Reachability — requires out-of-spec operator input:
+   - No code path, doc, installer, test, or plan flow produces a relative value for either env var.
+     README.md:154 and the plan define PATH_MEMORY_ROOT as an explicit override + test sandbox knob;
+     every in-repo producer passes absolute paths. cwd-relative resolution of relative env path
+     values is standard Unix env-var semantics.
+
+5. Claimed silent failure — the worst intra-system consequence is loud, not silent:
+   - Handoff child misbinding surfaces as audit event + PI_WSM_WORKSPACE_MISMATCH stderr marker +
+     exit 2 (handoff-guard.ts:12, handoff-child.ts:63-67) — the designed misbinding containment.
+
+Conclusion: the observed behavior is designed, unit-tested, plan-conformant normalization; the
+failure scenario needs an operator misconfiguration outside every sanctioned flow, and the fix the
+finding proposes would violate the approved plan's Pi-alignment for branch 2. At most this is a
+Low-severity hardening/doctor-warning suggestion, not a Medium defect. REFUTED.

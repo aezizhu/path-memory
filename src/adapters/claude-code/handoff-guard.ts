@@ -20,10 +20,12 @@ import {
 } from "../../collaboration/data-boundary.js";
 import type { BoundaryDecision, HandoffBoundary } from "../../collaboration/data-boundary.js";
 import type { HandoffChildEnv } from "../../collaboration/handoff-child-env.js";
+import { effectiveAllowlist } from "../../collaboration/handoff-protocol.js";
+import { HandoffStore } from "../../collaboration/handoff-store.js";
 import { appendAuditLineSync } from "../../storage/registry/atomic-file.js";
 import { registryLayout } from "../../storage/registry/registry-paths.js";
 import type { WorkspaceMemoryRuntime } from "../shared/runtime.js";
-import { ccToolCategory } from "./cc-tool-names.js";
+import { ccToolCategory, toCcAllowedTools } from "./cc-tool-names.js";
 
 /** 由 runtime＋子进程环境构造边界（对位 pi/handoff-child.boundaryFromRuntime）。 */
 export function ccBoundaryFromRuntime(
@@ -47,15 +49,61 @@ function ccPathOfInput(toolName: string, input: Record<string, unknown>): string
 }
 
 /**
- * CC 子进程工具调用边界判定。返回 null＝无边界语义（memory／other），
- * 不表态；否则给出 allow／deny 决策（写类缺路径参数＝deny，fail closed）。
+ * 本 handoff 实际授予的 CC 工具名集合（envelope.allowedTools 经 writeGrant
+ * 结算后映射；恒含 workspace_memory MCP 工具）。envelope 读不到＝返回 null，
+ * 调用方按"无法证明已授予"一律拒绝。
+ *
+ * 为什么必须在守卫侧再判一次：子进程的 `--allowedTools` 不是硬沙箱——CC
+ * 会把它与用户 `~/.claude` 的 `permissions.allow` 取并集，用户全局放行的
+ * WebFetch／WebSearch／Task／任意 mcp__* 因此会出现在子进程里；层 1 边界
+ * 只有在守卫侧默认拒绝未授予工具时才真正闭合（AC-22）。
+ */
+export function ccGrantedToolNames(
+  storageRoot: string,
+  child: HandoffChildEnv,
+  nowMs: number = Date.now(),
+): ReadonlySet<string> | null {
+  try {
+    const envelope = new HandoffStore(storageRoot).tryRead(child.handoffId);
+    if (envelope === null) return null;
+    return new Set(toCcAllowedTools(effectiveAllowlist(envelope, nowMs)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * CC 子进程工具调用边界判定。返回 null＝无边界语义（memory 面由 runtime
+ * 治理），不表态；否则给出 allow／deny 决策。
+ *
+ * 判定顺序：先"是否被本 handoff 授予"（未授予／无法证明＝deny，覆盖
+ * WebFetch／WebSearch／Task／未授予的写工具／任意第三方 mcp__* 工具），
+ * 再按类别做路径／命令边界判定（写类缺路径参数＝deny，fail closed）。
  */
 export function decideCcChildToolCall(
   boundary: HandoffBoundary,
   toolName: string,
   toolInput: Record<string, unknown>,
   cwd: string,
+  granted: ReadonlySet<string> | null,
 ): BoundaryDecision | null {
+  if (granted === null) {
+    return {
+      allow: false,
+      reason:
+        `无法读取 handoff envelope 以确认工具授权，拒绝 ${toolName}（fail closed）`,
+      attemptedPath: "",
+    };
+  }
+  if (!granted.has(toolName)) {
+    return {
+      allow: false,
+      reason:
+        `本 handoff 未授予工具 ${toolName}（已授予：${[...granted].join("、") || "无"}）；` +
+        "子进程只能使用任务包显式授权的工具，默认拒绝",
+      attemptedPath: "",
+    };
+  }
   switch (ccToolCategory(toolName)) {
     case "read": {
       // Grep／Glob 缺省 path＝cwd（目标 workspace root 内，恒允许）。

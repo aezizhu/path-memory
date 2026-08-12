@@ -22,6 +22,7 @@ import { ProposalStore, newProposalId } from "../../src/storage/markdown/proposa
 import { nowSingaporeIso } from "../../src/storage/registry/atomic-file.js";
 import { loadCollaborationConfig } from "../../src/collaboration/collab-config.js";
 import { HandoffStore } from "../../src/collaboration/handoff-store.js";
+import { makeEnvelope } from "../unit/handoff-fixtures.js";
 import { createHandoff } from "../../src/collaboration/handoff-service.js";
 import { ENV_EXPECTED_WORKSPACE, ENV_HANDOFF_ID } from "../../src/collaboration/handoff-protocol.js";
 import type { WorkspaceId } from "../../src/core/domain/ids.js";
@@ -421,13 +422,21 @@ describe("CC PreToolUse high-risk gate (dist binary)", () => {
 
   it("handoff-child: in-bounds non-workspace_memory tools pass the boundary guard silently", () => {
     // CC-4 边界守卫已激活：界内命令（不触敏感根）不表态；越界拒绝与
-    // 失配中止由 pre-tool-use-child-guard.test.ts 全量覆盖。
+    // 失配中止由 pre-tool-use-child-guard.test.ts 全量覆盖。需要真实
+    // envelope——守卫默认拒绝一切未被本 handoff 授予的工具。
+    const store = new HandoffStore(fx.sandbox.storageRoot);
+    const granted = makeEnvelope({
+      handoffId: "h-gate-bash",
+      toWorkspaceId: fx.workspaceId,
+      allowedTools: ["read", "grep", "find", "ls", "bash"],
+    });
+    if (store.tryRead(granted.handoffId) === null) store.create(granted);
     const result = run({ command: "cat /etc/hosts" }, {
-      [ENV_HANDOFF_ID]: "h-gate",
+      [ENV_HANDOFF_ID]: granted.handoffId,
       [ENV_EXPECTED_WORKSPACE]: fx.workspaceId,
     }, { tool_name: "Bash" });
     assert.equal(result.status, 0);
-    assert.equal(result.stdout.trim(), "", "in-bounds child tool call gets no decision");
+    assert.equal(result.stdout.trim(), "", "in-bounds granted child tool call gets no decision");
   });
 
   it("export into a registered workspace root is denied up-front (path-guard verbatim)", () => {

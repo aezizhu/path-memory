@@ -1,0 +1,63 @@
+Adversarial verification: "High-risk gate ignores permission_mode: fail-open under bypassPermissions"
+Verdict: REFUTED (the claimed fail-open path does not exist in CC 2.1.227)
+Method: static extraction from the local Claude Code binary (the project's authoritative
+baseline method, plan line 9: "CC 2.1.227 机制从本机安装二进制提取").
+Binary: /Users/aezi/.local/share/claude/versions/2.1.227 (Mach-O arm64, 285046400 bytes)
+Extraction: strings -a > cc-2.1.227-strings.txt (694540 lines), scratchpad of session
+20d790bb-ba70-41ed-b7b1-cb5d77fcb124. Line/offset references below are into that dump.
+
+Claim under test: in a tui session with permission_mode=bypassPermissions, CC might
+auto-resolve the hook's permissionDecision:"ask", so the just-issued gate token would be
+consumed with zero human review.
+
+Verified CC 2.1.227 behavior (minified identifiers as found in the binary):
+
+1) Hook "ask" -> permissionBehavior "ask" (line 643158 @2778):
+   case"ask":u.permissionBehavior="ask";break
+   Aggregation precedence deny > defer > ask > allow (line 643161 @16805).
+
+2) PreToolUse hook stream -> hookPermissionResult{behavior:"ask"} (line 629165 @9467):
+   else if(p.permissionBehavior==="ask")yield{type:"hookPermissionResult",
+     hookPermissionResult:{behavior:"ask",...,decisionReason:{type:"hook",...}}}
+
+3) WSn (decision combiner, line 629165 @6652): when the hook result is "ask" and no
+   deny/ask RULE matches, the final decision comes from the permission pipeline WITH the
+   hook result attached as trailing arg:
+   return{decision:await o(t,c,n,i,s,e),input:c}    // e = hook ask result
+
+4) The pipeline short-circuits on a hook result BEFORE any mode-based auto-allow:
+   - Default pipeline (line 629160 @6613, exported as hasPermissionsToUseTool,
+     see export map line 629159):
+       Ox=async(e,t,r,n,o,i)=>{if(i)return i;return k5t(e,t,r,n,o,void 0)}
+     i.e. hook result returned verbatim; EK_'s bypass auto-allow
+       (p=d==="bypassPermissions"...; if(p)return{behavior:"allow",...})
+     is only reachable when there is NO hook result.
+   - Interactive TUI canUseTool (line 647516 @40155):
+       (fPv!==void 0?Promise.resolve(fPv):k5t(...)).then(async(Fq)=>{ ... })
+     fPv = hook result; k5t (and its bypass auto-allow) is skipped entirely.
+
+5) TUI handling of the resulting "ask" (line 647516 @~41300): case"ask" runs optional
+   coordinator checks (DIn, line 643334 — a separate opt-in permission-coordinator
+   feature, not mode-based), then renders the permission dialog via oPn(...). There is
+   NO mode==="bypassPermissions" auto-accept anywhere in the ask branch.
+
+6) CC's own SDK guidance string (line 645970, U1S):
+   "permissionMode 'bypassPermissions' auto-approves every tool call (except explicit
+   deny rules) before the callback is consulted. To gate every tool call, use a
+   PreToolUse hook instead."
+   PreToolUse hooks are CC's documented mechanism that still gates under bypass.
+
+Conclusion:
+- In tui + bypassPermissions, a PreToolUse permissionDecision:"ask" still surfaces the
+  interactive confirmation dialog; bypass mode cannot auto-resolve it, because every
+  consumer of the decision short-circuits on the hook result before the mode auto-allow.
+  CC only invokes the MCP tool (and hence CcConfirmation only consumes the gate token)
+  after a real user approval; on rejection the tool is never called and the token dies
+  by TTL(600s)+single-use. acceptEdits is likewise irrelevant: its auto-accept also
+  lives only in the no-hook-result path (and applies to edit-category tools, not the
+  workspace_memory MCP tool).
+- permission_mode being pass-through in pre-tool-use.ts is therefore not a fail-open:
+  the approved plan (§port 要点/§Confirmation) keys interactivity off the handoff/
+  entrypoint whitelist, exactly as implemented; denying on bypassPermissions (the
+  finding's proposed fix) would break CC's documented hook-gating contract without
+  closing any real hole.

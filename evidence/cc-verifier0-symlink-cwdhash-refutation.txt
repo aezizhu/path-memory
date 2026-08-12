@@ -1,0 +1,61 @@
+Adversarial verifier #0 — refutation of finding:
+"lastUserPrompt keyed by unresolved cwd string: hook-written intent invisible to the MCP server on symlinked paths"
+Date: 2026-08-12 (Asia/Singapore). Authority binary: Claude Code 2.1.228
+(/Users/aezi/.local/share/claude/versions/2.1.228, Mach-O arm64, Bun single binary; strings extracted via dd at byte offsets below).
+
+CLAIMED MECHANISM (finding): writer (UserPromptSubmit hook) keys prompt file by hook-stdin cwd
+(allegedly can be symlink form, e.g. /tmp/...), reader (mcp-server.ts:125) keys by
+CLAUDE_PROJECT_DIR ?? process.cwd() (realpath form); cwdHash uses path.resolve, so the two
+forms hash differently and the MCP server never sees the prompt.
+
+STRUCTURAL FACTS CONFIRMED (repo side):
+- session-state.ts:38-40 cwdHash = sha256(path.resolve(cwd)) — no realpath.  [true]
+- user-prompt-submit.ts:38 writer cwd = input.cwd ?? CLAUDE_PROJECT_DIR ?? process.cwd(). [true]
+- mcp-server.ts:125 reader cwd = env.CLAUDE_PROJECT_DIR ?? process.cwd().    [true]
+- resolver.ts:77-78 workspace resolution canonicalizes via env.canonicalize (realpath) —
+  workspace identity itself is symlink-robust regardless of prompt-file key.  [true]
+
+REFUTATION — the two keys are the SAME STRING under the authority binary; the symlink form
+never enters either side:
+
+1) Root session init (binary offset ~254463795, function Kmc):
+   function Kmc(){let e="";if(...){let t=Gmc.cwd();try{e=Wmc(RVi.realpathSync(t))}catch{e=Wmc(t)}}
+     return dio({id:..., project:{originalCwd:e,projectRoot:e,cwd:e}})}
+   => CC initializes originalCwd/projectRoot/cwd ALL from NFC(realpathSync(process.cwd())).
+   process.cwd() is kernel-resolved (getcwd never returns symlink components) and CC applies
+   realpathSync + NFC (Wmc = normalize("NFC"), offset ~254465441) on top. A /tmp-style symlink
+   launch dir is canonicalized to /private/tmp BEFORE any hook or MCP spawn sees it.
+
+2) Hook stdin cwd (offset ~268839904, function zh): {..., cwd: Yt(), ...};
+   Yt() (offset ~255485057) = AsyncLocalStorage cwd ?? M8() (= O5.project.cwd) ?? kn()
+   (= originalCwd) — i.e. the same realpath-canonical state as (1).
+
+3) Stdio MCP server spawn — BOTH spawn paths (offsets ~268473993 and ~268310922):
+   env:{...oe, CLAUDE_PROJECT_DIR: Ec(), CLAUDE_CODE_SESSION_ID: Dt(), CLAUDECODE:"1", ...t.env}
+   where Ec() (offset ~254465441) = O5.project.projectRoot — the same realpath-canonical value.
+   => CLAUDE_PROJECT_DIR IS set in the MCP server env by CC 2.1.228 (finding's "not a verified
+   MCP-server env guarantee" is factually wrong for the authority binary), and the plugin's
+   .mcp.json (source/.mcp.json) declares no env block, so nothing overrides it.
+
+4) Therefore at the moment the MCP tool call runs, reader key (env.CLAUDE_PROJECT_DIR) ==
+   writer key (hook stdin cwd) byte-for-byte at session start; path.resolve on identical
+   strings yields identical sha256 keys. The claimed macOS /tmp divergence is unreachable
+   through actual CC wiring: neither process ever receives the symlink form.
+
+5) The cited "evidence R4" file does not exist in source/evidence/ (full listing checked).
+   The only repro it could show — saveLastUserPrompt(root,"/tmp/x") then
+   loadLastUserPrompt(root,"/private/tmp/x") → null — is a trivially-true property of the
+   pure function under artificially mismatched inputs, not a state reachable via CC.
+
+6) Design corroboration: the approved plan (rustling-greeting-cloud.md line 108) and
+   session-state.ts header explicitly define lastUserPrompt as a best-effort transfer whose
+   worst-case degradation is proposal (safe direction); mcp-server.ts's process.cwd()
+   fallback is only reached when the server is NOT spawned by CC (manual/test), where no
+   hook writer exists at all.
+
+Note (out of scope of this finding): a hypothetical mid-session cwd drift (Bash cd /
+worktree switch changing session cwd away from projectRoot) would be a DIFFERENT mechanism;
+realpath canonicalization in cwdHash — the finding's proposed fix — would not address it,
+since both forms there are already realpaths.
+
+VERDICT: refuted.

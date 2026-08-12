@@ -1,0 +1,63 @@
+== adversarial verifier #0: TOCTOU baseRevision finding — verification ==
+date: 2026-08-12 12:59 +08
+
+-- memory-actions.ts execution-time defaults (write/forget/restore) --
+573:        params.baseRevision ?? (layer === "master" ? (revisions.master ?? 0) : (revisions.workspace ?? 0));
+695:          baseRevision: params.baseRevision ?? revisions.master ?? 0,
+709:          baseRevision: params.baseRevision ?? revisions.workspace ?? 0,
+748:        params.baseRevision ??
+      const revisions = runtime.currentRevisions();
+      const baseRevision =
+        params.baseRevision ?? (layer === "master" ? (revisions.master ?? 0) : (revisions.workspace ?? 0));
+
+-- gate-preview.ts preview-time defaults --
+    baseRevision = typeof input.baseRevision === "number" ? input.baseRevision : (revisions.master ?? 0);
+    baseRevision = typeof input.baseRevision === "number" ? input.baseRevision : (revisions.workspace ?? 0);
+  const baseRevision =
+    typeof input.baseRevision === "number" ? input.baseRevision : (revisions.workspace ?? 0);
+
+-- CAS compares revision number only --
+      if (manifest.revision !== request.baseRevision) {
+        return fail(
+          manifest.revision,
+          `revision CAS conflict: expected base ${request.baseRevision}, on-disk ${manifest.revision}`,
+      if (meta.revision !== request.baseRevision) {
+        return failResult(
+          meta.revision,
+          `revision CAS conflict: expected base ${request.baseRevision}, on-disk ${meta.revision}`,
+
+-- token binds tool_input hash only, no revision/content field --
+export interface CcGateToken {
+  readonly schemaVersion: 1;
+  readonly sessionId: string;
+  /** sha256(canonicalJson(tool_input))——消费侧重算比对。 */
+  readonly inputHash: string;
+  /** 签发时判定的高危动作（审计与调试用；消费匹配只看 inputHash）。 */
+  readonly action: string;
+  readonly issuedAt: string;
+  readonly issuedAtMs: number;
+  readonly expiresAtMs: number;
+}
+25:export const CC_GATE_TTL_MS = 600_000;
+
+-- CcConfirmation ignores request body, consumes by inputHash --
+    if (this.facts === null || this.facts.toolInput === null) {
+      return { outcome: "denied", reason: "non-interactive" };
+    }
+    if (this.armedToken !== null) {
+      return { outcome: "approved" };
+    }
+    try {
+      const result = consumeGateToken(
+        this.facts.storageRoot,
+        this.facts.toolInput,
+        (this.facts.now ?? Date.now)(),
+      );
+      if (result.consumed) {
+        this.armedToken = result.token;
+        return { outcome: "approved" };
+      }
+    } catch {
+      // 消费异常按无 token 处理（拒绝是安全默认值）。
+    }
+    return { outcome: "denied", reason: "non-interactive" };

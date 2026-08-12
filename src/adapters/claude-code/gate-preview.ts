@@ -43,6 +43,20 @@ export const HIGH_RISK_CANDIDATE_ACTIONS: ReadonlySet<string> = new Set([
   "accept",
 ]);
 
+/**
+ * 预览所依据的层与其当时 revision——固化进 gate token，消费侧比对当前
+ * revision：不一致＝用户批准后该层又被并发写入（另一 CC 会话或 Pi 侧），
+ * 已批准的 diff 不再描述将要发生的变更 → 拒绝并要求重新确认。
+ *
+ * 这是 TOCTOU 的真正闭合点：治理层 CAS 用的 baseRevision 是可选参数，
+ * 缺省时在执行时刻取当前值，CAS 会平凡通过——覆盖类写入因此可能静默
+ * 抹掉审批者从未见过的中间写入。
+ */
+export interface GatePin {
+  readonly layer: "master" | "workspace";
+  readonly revision: number;
+}
+
 export type GatePreview =
   | { readonly kind: "not-gated" }
   | {
@@ -51,6 +65,8 @@ export type GatePreview =
       readonly title: string;
       readonly detail: string;
       readonly diff: string | null;
+      /** null＝不改动记忆层内容（export／rebind／accept），无漂移语义。 */
+      readonly pin: GatePin | null;
     }
   | { readonly kind: "deny"; readonly reason: string };
 
@@ -154,12 +170,14 @@ function previewWrite(
   let targetLabel: string;
   let current: string | null;
   let baseRevision: number;
+  let pin: GatePin;
   if (layer === "master") {
     if (!isMasterFile(file)) return NOT_GATED;
     confirmable = "write-master";
     targetLabel = `master/${file}`;
     current = masterContent(layers, file);
     baseRevision = typeof input.baseRevision === "number" ? input.baseRevision : (revisions.master ?? 0);
+    pin = { layer: "master", revision: revisions.master ?? 0 };
   } else if (layer === "workspace") {
     if (mutation === "append") return NOT_GATED;
     if (!isWorkspaceWritable(file)) return NOT_GATED;
@@ -169,6 +187,7 @@ function previewWrite(
     targetLabel = `workspace:${workspaceId}/${file}`;
     current = workspaceContent(layers, file);
     baseRevision = typeof input.baseRevision === "number" ? input.baseRevision : (revisions.workspace ?? 0);
+    pin = { layer: "workspace", revision: revisions.workspace ?? 0 };
   } else {
     return NOT_GATED;
   }
@@ -188,6 +207,7 @@ function previewWrite(
     title: `${confirmable}: ${targetLabel}`,
     detail: `原因：${reason}\n变更形态：${mutation}\nbase revision：${baseRevision}`,
     diff: current === null ? null : diffLines(current, newContent),
+    pin,
   };
 }
 
@@ -223,6 +243,10 @@ function previewPromote(runtime: WorkspaceMemoryRuntime, input: Record<string, u
       `来源：${proposal.source}（confidence ${proposal.confidence}, evidence ${proposal.evidenceStatus}）\n` +
       `原因：${proposal.reason}`,
     diff: diffLines(current, proposal.change.proposedContent),
+    pin:
+      proposal.change.targetLayer === "master"
+        ? { layer: "master", revision: runtime.currentRevisions().master ?? 0 }
+        : { layer: "workspace", revision: runtime.currentRevisions().workspace ?? 0 },
   };
 }
 
@@ -260,6 +284,7 @@ function previewForget(runtime: WorkspaceMemoryRuntime, input: Record<string, un
         `来源：user（confidence 1, evidence user-asserted）\n` +
         `原因：${reason}`,
       diff: diffLines(current, content),
+      pin: { layer: "master", revision: revisions.master ?? 0 },
     };
   }
   if (layer !== "workspace" || !isWorkspaceWritable(file)) return NOT_GATED;
@@ -273,6 +298,7 @@ function previewForget(runtime: WorkspaceMemoryRuntime, input: Record<string, un
     title: `forget-workspace: workspace:${workspaceId}/${file}`,
     detail: `原因：${reason}\n变更形态：delete\nbase revision：${baseRevision}`,
     diff: current === null ? null : diffLines(current, content),
+    pin: { layer: "workspace", revision: revisions.workspace ?? 0 },
   };
 }
 
@@ -308,6 +334,10 @@ function previewRestore(runtime: WorkspaceMemoryRuntime, input: Record<string, u
       `备份创建于 ${backup.createdAt}（kind=${backup.kind}, 原 revision ${backup.revision}）\n` +
       `原因：${reason}`,
     diff: current === null ? null : diffLines(current, backup.content),
+    pin:
+      backup.layer === "master"
+        ? { layer: "master", revision: runtime.currentRevisions().master ?? 0 }
+        : { layer: "workspace", revision: runtime.currentRevisions().workspace ?? 0 },
   };
 }
 
@@ -363,6 +393,8 @@ function previewExport(runtime: WorkspaceMemoryRuntime, input: Record<string, un
     title: `export memory to ${canonicalTarget}`,
     detail: `目标（canonical）：${canonicalTarget}\n原因：${reason}\n字节数：${Buffer.byteLength(content)}`,
     diff: null,
+    // export 只读记忆写外部文件，不改动任何记忆层内容 → 无漂移语义。
+    pin: null,
   };
 }
 
@@ -386,7 +418,15 @@ function previewRebind(runtime: WorkspaceMemoryRuntime, input: Record<string, un
   const plan = planRebind(runtime.registry.load(), workspaceId, newPath, createFsResolverEnv());
   if (!plan.ok) return NOT_GATED; // 执行中以 plan.reason 结构化拒绝，不走确认。
   const request = rebindConfirmationRequest(plan.plan);
-  return { kind: "ask", action: "rebind", title: request.title, detail: request.detail, diff: request.diff };
+  // rebind 只改 Registry 路径绑定，不改动记忆层内容 → 无漂移语义。
+  return {
+    kind: "ask",
+    action: "rebind",
+    title: request.title,
+    detail: request.detail,
+    diff: request.diff,
+    pin: null,
+  };
 }
 
 /**
@@ -434,5 +474,7 @@ function previewAccept(runtime: WorkspaceMemoryRuntime, input: Record<string, un
     title: `执行 handoff：${envelope.handoffId.slice(0, 8)} → ${envelope.toWorkspaceId.slice(0, 8)}`,
     detail,
     diff: null,
+    // accept 改的是 handoff envelope 状态机，不直接改记忆层 → 无漂移语义。
+    pin: null,
   };
 }

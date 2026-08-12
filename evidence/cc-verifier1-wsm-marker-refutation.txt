@@ -1,0 +1,52 @@
+Adversarial verifier #1 — refutation of finding:
+"Workspace-mismatch detection via stderr substring match discards successfully-completed
+handoffs whose legitimate output contains the marker string" (broker.ts:318)
+
+VERDICT: REFUTED — the finding's core premise is false; the fix it proposes would break
+CC-host mismatch detection mandated by the approved plan.
+
+1. Premise "stderrText includes the child's own tool output" is false for BOTH executors.
+   broker stderrText aggregates ONLY `{type:"stderr"}` events, which both executors emit
+   solely from the harness process's own stderr FD:
+   - src/collaboration/pi-agent-executor.ts:169-171 — child.stderr of the `pi --mode json -p`
+     process; tool output travels as NDJSON on stdout, parsed by parseJsonModeLine into
+     content-free events (tool-result carries only toolName+isError, lines 110-114;
+     message text is only pushed to `messages`, never scanned for the marker).
+   - src/collaboration/cc-agent-executor.ts:311-313 — child.stderr of the `claude -p
+     --output-format stream-json` process; tool_result content arrives inside stdout NDJSON
+     (parseStreamJsonLine, lines 120-132) and is likewise reduced to toolName+isError.
+   A routine `grep -r PI_WSM_WORKSPACE_MISMATCH` run by the child's bash tool CANNOT reach
+   the scanned stderr aggregate:
+   - pi harness: node_modules/@earendil-works/pi-coding-agent/dist/core/tools/bash.js:54-84
+     spawns the command with stdio ["pipe","pipe"] and consumes BOTH stdout and stderr via
+     onData into the captured (truncated) tool result — nothing is inherited into pi's own
+     stderr.
+   - CC harness: tool_result content is emitted on the stdout stream-json channel by design
+     (实测基线 CC 2.1.227/2.1.228 per cc-agent-executor.ts:83-85); Bash tool output is
+     captured into the transcript, not forwarded to the CLI process stderr.
+   Assistant text quoting the marker (e.g. an audit report about this repo) lands in
+   `messages` — broker.ts scans only stderrText (line 318), so it is harmless.
+
+2. The marker only appears on stderr when intentionally emitted on a REAL mismatch:
+   - pi child: src/adapters/pi/handoff-child.ts:64-67 (console.error + exit 86);
+   - CC child hooks: src/adapters/claude-code/hooks/session-start.ts:68,
+     pre-tool-use.ts:131 (stderr marker + exit 2 + continue:false).
+
+3. The proposed fix "rely on the exit-code channel" contradicts the approved plan
+   /Users/aezi/.claude/plans/rustling-greeting-cloud.md (lines 37, 108): on the CC host,
+   exit code 86 is NOT reproducible (a hook cannot set the CLI's exit code), so the stderr
+   marker is the ONLY mismatch signal for CC children — the plan explicitly records
+   "broker 已接受 stderr 含 PI_WSM_WORKSPACE_MISMATCH 标记(broker.ts:317,无需改)".
+   Anchoring the match (start-of-line/sentinel) risks false NEGATIVES if the CC CLI ever
+   prefixes forwarded hook stderr lines — which would fail OPEN into the exit-0→completed
+   path on a genuine mismatch, strictly worse than the current fail-closed substring.
+
+4. Residual channel (child bash writing directly to the harness's fd 2 via /proc/PPID/fd/2)
+   is Linux-only, requires a deliberately adversarial child sabotaging its own handoff into
+   failed(workspace-mismatch) — a self-DoS, not the claimed loss of legitimate completed
+   work, and outside the finding's "routine grep/cat" scenario.
+
+Commands run (exit 0): grep of marker usages across src/ + hooks; read of broker.ts,
+handoff-protocol.ts, handoff-child.ts, pi-agent-executor.ts, cc-agent-executor.ts,
+pi-coding-agent dist/core/tools/bash.js; grep of plan doc lines 37/108.
+Date: 2026-08-12 (Asia/Singapore).

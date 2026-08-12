@@ -104,6 +104,15 @@ export interface CcConfirmationFacts {
   readonly toolInput: Record<string, unknown> | null;
   /** 测试注入时钟；缺省 Date.now。 */
   readonly now?: () => number;
+  /**
+   * 执行时刻的层 revision 读取器（runtime.currentRevisions）。token 携带的
+   * pin 与之比对：不一致＝用户批准后该层被并发写入，已批准的 diff 失效 →
+   * 拒绝（TOCTOU 闭合）。缺省＝无法核对漂移，带 pin 的 token 一律拒绝。
+   */
+  readonly currentRevisions?: () => {
+    readonly master: number | null;
+    readonly workspace: number | null;
+  };
 }
 
 /**
@@ -151,6 +160,8 @@ export class CcConfirmation implements ConfirmationPort {
         (this.facts.now ?? Date.now)(),
       );
       if (result.consumed) {
+        const stale = this.pinDrift(result.token);
+        if (stale !== null) return { outcome: "denied", reason: stale };
         this.armedToken = result.token;
         return { outcome: "approved" };
       }
@@ -158,6 +169,35 @@ export class CcConfirmation implements ConfirmationPort {
       // 消费异常按无 token 处理（拒绝是安全默认值）。
     }
     return { outcome: "denied", reason: "non-interactive" };
+  }
+
+  /**
+   * pin 漂移核对：返回拒绝原因，null＝无漂移可放行。token 已被原子消费，
+   * 漂移时不回退——强制重新走一次 ask，让用户看到含并发写入的新 diff。
+   */
+  private pinDrift(token: CcGateToken): string | null {
+    const pin = token.pin;
+    if (pin === null) return null; // 不改记忆层内容的动作，无漂移语义。
+    const read = this.facts?.currentRevisions;
+    if (!read) {
+      return (
+        "gate-stale-unverifiable：本进程无法读取当前 revision 以核对批准时的" +
+        "基线（fail closed），请在交互会话中重新执行该动作"
+      );
+    }
+    let now: { master: number | null; workspace: number | null };
+    try {
+      now = read();
+    } catch (error) {
+      return `gate-stale-unverifiable：读取当前 revision 失败（fail closed）：${String(error)}`;
+    }
+    const actual = (pin.layer === "master" ? now.master : now.workspace) ?? 0;
+    if (actual === pin.revision) return null;
+    return (
+      `gate-stale-revision：${pin.layer} 层在你批准之后被并发写入` +
+      `（批准时 revision ${pin.revision}，现在 ${actual}）——你看到的 diff 已不描述` +
+      "将要发生的变更，本次执行已拒绝。请重新发起该动作以查看最新 diff 后再确认。"
+    );
   }
 }
 

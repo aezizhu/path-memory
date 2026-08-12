@@ -1,0 +1,23 @@
+CONFIRMED: R1 relative PATH_MEMORY_ROOT yields different storage roots per process cwd | rootA=/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/project-a/rel-store rootB=/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/workspace-b/rel-store (each nested inside the process's own cwd, i.e. inside user projects)
+CONFIRMED: R2 consumeGateToken approves without any session_id/action cross-check | consumed token.sessionId=session-A (consumer never presented a session)
+CONFIRMED: R3 CC-side resolver never reads Pi user-settings storageRoot override (split-brain) | Pi would use /var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/custom-central-store; CC resolves /var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/.path-memory
+CONFIRMED: R4 prompt file keyed by unresolved cwd: hook-form write invisible to realpath-form reader | hookForm=/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/proj mcpForm=/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc-audit4-KGHcqZ/proj readBack=null (intent lost)
+
+── static evidence (grep, exit codes) ──
+# S1: baseRevision optional in schema AND defaulted to execution-time revision (CAS tautology when model omits it):
+106:    baseRevision: Type.Optional(
+      const revisions = runtime.currentRevisions();
+      const baseRevision =
+        params.baseRevision ?? (layer === "master" ? (revisions.master ?? 0) : (revisions.workspace ?? 0));
+S1 grep exit=0
+# S2: gate token schema carries NO baseRevision/diff-hash field (drift between ask and execute undetectable):
+1
+(count above is 0 -> token cannot pin the approved state)
+# S3: permission_mode is plumbed but never consumed by any gating logic (interactive judgment = CLAUDE_CODE_ENTRYPOINT only):
+/Users/aezi/Desktop/Pi工作区记忆系统/source/src/adapters/claude-code/hooks/pre-tool-use.ts:114:      permissionMode: input.permission_mode ?? null,
+/Users/aezi/Desktop/Pi工作区记忆系统/source/src/adapters/claude-code/hooks/pre-tool-use.ts:187:      permissionMode: input.permission_mode ?? null,
+200:    const mode = toCcHostMode(env);
+# S2 correction: the single "baseRevision" hit in gate-token.ts is the line-13 COMMENT claiming
+# "TOCTOU closed by governance CAS baseRevision"; the CcGateToken interface itself has no such field
+# (fields: schemaVersion/sessionId/inputHash/action/issuedAt/issuedAtMs/expiresAtMs), so the claim is
+# unenforced whenever the model omits params.baseRevision (S1 default = execution-time revision).

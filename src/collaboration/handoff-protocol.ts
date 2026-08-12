@@ -27,6 +27,27 @@ export const WORKSPACE_MISMATCH_MARKER = "PI_WSM_WORKSPACE_MISMATCH";
 /** 写工具集合（默认剥离；仅 writeGrant 有效时按凭据解锁，§10.3）。 */
 export const WRITE_TOOL_NAMES: readonly string[] = ["write", "edit"];
 
+/**
+ * 有效工具 allowlist（§10.3：写工具仅 writeGrant 有效期内按凭据解锁）。
+ *
+ * 单一真源：broker 用它构造子进程 `--tools`／`--allowedTools`，目标侧守卫
+ * 用同一函数判定"该工具是否真被本 handoff 授予"——两端必须同判，否则
+ * 宿主自身的全局 allow 规则会把未授予的工具放进子进程（CC 的 allowedTools
+ * 与用户 permissions.allow 取并集）。
+ */
+export function effectiveAllowlist(envelope: HandoffEnvelope, nowMs: number): string[] {
+  const grant = envelope.writeGrant;
+  const grantValid =
+    grant !== null && grant.handoffId === envelope.handoffId && Date.parse(grant.expiresAt) > nowMs;
+  const tools = envelope.allowedTools.filter((t) => grantValid || !WRITE_TOOL_NAMES.includes(t));
+  if (grantValid) {
+    for (const t of [...grant.tools, "workspace_memory"]) {
+      if (!tools.includes(t)) tools.push(t);
+    }
+  }
+  return tools;
+}
+
 /** 任务包渲染（写入 task.prompt；子进程侧注入本会话上下文）。 */
 export function renderTaskPacket(envelope: HandoffEnvelope): string {
   const lines = [

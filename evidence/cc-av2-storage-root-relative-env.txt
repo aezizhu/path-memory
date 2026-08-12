@@ -1,0 +1,45 @@
+Adversarial verifier #2 — finding: relative PATH_MEMORY_ROOT / PI_CODING_AGENT_DIR resolves against process cwd
+Date: 2026-08-12 (Asia/Singapore)
+Verdict: CONFIRMED (not refuted)
+
+Code path verified by reading:
+- src/adapters/shared/storage-root.ts:71,81-84 — branches 1/2 pass env value through
+  expandTilde (tilde-only; relative values pass through unchanged) into
+  config-guard resolveStorageRoot.
+- src/core/policy/config-guard.ts:41 — `path.resolve(userGlobalOverride)` with a
+  single argument resolves relative values against process.cwd().
+- No `path.isAbsolute` guard anywhere under src/adapters (grep: zero hits).
+- src/collaboration/cc-agent-executor.ts:281-283 — handoff child spawned with
+  `cwd: spec.cwd` (target workspace) and `env: { ...process.env, ...spec.env }`,
+  so a relative env value is inherited and re-resolved against the TARGET
+  workspace cwd in the child (different root than the parent's).
+- Upstream Pi (node_modules/@earendil-works/pi-coding-agent/dist/config.js
+  getAgentDir + utils/paths.js normalizePath) also leaves relative values
+  relative — "alignment with Pi" does not neutralize the issue; with a relative
+  value, Pi (its launch cwd) and CC hooks (project cwd) resolve to DIFFERENT
+  directories, violating the module's stated head invariant ("same directory
+  whether entered from Pi or CC", storage-root.ts:4-6).
+
+Empirical repro (exit codes 0; divergence is in output):
+  probe: resolveSharedStorageRoot({PATH_MEMORY_ROOT:"rel-store"}) and
+         ({PI_CODING_AGENT_DIR:"rel-agent"}) with injected probe
+         (homedir=/nonexistent-home, fileExists=false), run via tsx from two
+         different cwds (sandbox scratchpad, no real ~/.pi or ~/.claude touched).
+  cwdA => pmr=<cwdA>/rel-store   pcad=<cwdA>/rel-agent/workspace-memory   (exit 0)
+  cwdB => pmr=<cwdB>/rel-store   pcad=<cwdB>/rel-agent/workspace-memory   (exit 0)
+  Same env, two processes, two storage roots, each nested INSIDE the process's
+  cwd — i.e. inside whatever user project a hook/MCP process starts in.
+
+Test-coverage nuance (one imprecision in the finding text):
+  tests/unit/shared-storage-root.test.ts DOES feed relative values in the
+  "results are always absolute" case ({PATH_MEMORY_ROOT:"relative/root"},
+  {PI_CODING_AGENT_DIR:"relative/agent"}) — but asserts only
+  path.isAbsolute(result), not cwd-independence, so it silently codifies the
+  cwd-dependent behavior rather than guarding against it. The finding's claim
+  "tests cover blank and tilde but not relative values" is imprecise on this
+  point; the defect claim itself stands.
+
+Spec check: plan (~/.claude/plans/rustling-greeting-cloud.md) and design docs
+never bless cwd-relative resolution; nothing requires accepting relative values.
+Proposed fix (reject non-absolute after tilde expansion, fail closed with a
+doctor-visible message) is compatible with all specs.

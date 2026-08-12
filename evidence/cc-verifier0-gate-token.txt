@@ -1,0 +1,36 @@
+== verifier#0 gate-token finding check 2026-08-12 13:02 +08 ==
+-- claim1: token written before ask (pre-tool-use.ts:212-214)
+    // 交互：签发单次使用 token（TTL 600s），MCP 内 CcConfirmation 原子消费。
+    sweepExpiredGateTokens(storageRoot);
+    issueGateToken(storageRoot, input.session_id ?? "", toolInput, preview.action);
+    emitHookOutput(permissionDecisionOutput("ask", renderConfirmationReason(preview)));
+    return EXIT_OK;
+-- claim2: TTL 600s (gate-token.ts:25)
+/** gate token TTL：签发后最长有效时长（计划 §Confirmation：10min）。 */
+export const CC_GATE_TTL_MS = 600_000;
+-- claim3: consume matches inputHash only, sessionId never compared
+src/adapters/claude-code/gate-token.ts:63:export function gateKey(sessionId: string, toolInput: Record<string, unknown>): string {
+src/adapters/claude-code/gate-token.ts:64:  return crypto.createHash("sha256").update(`${sessionId}${canonicalJson(toolInput)}`).digest("hex");
+src/adapters/claude-code/gate-token.ts:69:  sessionId: string,
+src/adapters/claude-code/gate-token.ts:72:  return path.join(ccGatesDir(storageRoot), `${gateKey(sessionId, toolInput)}.json`);
+src/adapters/claude-code/gate-token.ts:77:  readonly sessionId: string;
+src/adapters/claude-code/gate-token.ts:90:  sessionId: string,
+src/adapters/claude-code/gate-token.ts:97:    sessionId,
+src/adapters/claude-code/gate-token.ts:104:  atomicWriteFileSync(gateTokenPath(storageRoot, sessionId, toolInput), `${JSON.stringify(token, null, 2)}\n`);
+src/adapters/claude-code/gate-token.ts:113:      typeof parsed.sessionId !== "string" ||
+src/adapters/claude-code/gate-token.ts:159:    if (peek === null || peek.inputHash !== inputHash) continue;
+src/adapters/claude-code/gate-token.ts:182:      if (token === null || token.inputHash !== inputHash) continue;
+src/adapters/claude-code/cc-ports.ts:49:  readonly sessionId: string | null;
+src/adapters/claude-code/cc-ports.ts:58:  readonly sessionId: string | null;
+src/adapters/claude-code/cc-ports.ts:65:    this.sessionId = facts.sessionId;
+-- claim4: PreToolUse timeout 30 (hooks/hooks.json)
+30:            "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/src/adapters/claude-code/hooks/pre-tool-use.js\"",
+31-            "timeout": 30
+32-          }
+-- claim5: no non-expired-token cleanup anywhere (sweep only deletes expired)
+src/adapters/claude-code/gate-token.ts:163:        fs.rmSync(filePath, { force: true });
+src/adapters/claude-code/gate-token.ts:190:        fs.rmSync(claimPath, { force: true });
+src/adapters/claude-code/gate-token.ts:230:        fs.rmSync(filePath, { force: true });
+-- claim6: no gate cleanup in UPS/MCP
+0
+exit-status-marker: 0

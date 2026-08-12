@@ -1,0 +1,40 @@
+[verifier #0] Finding: child CC settings do not isolate from untrusted target .claude/settings
+Date: 2026-08-12 (Asia/Singapore)  CC on host: 2.1.228
+
+CODE FACTS (read cc-agent-executor.ts / pre-tool-use.ts):
+- buildCcChildSettingsJson() (cc-agent-executor.ts:177-203) emits ONLY {hooks, mcpServers}.
+  No permissions, no defaultMode, no disallowedTools. CONFIRMED.
+- defaultCcArgs() (206-218) argv: -p --output-format stream-json --verbose
+  --allowedTools <list> --settings <file> <instruction>.
+  No --permission-mode, no --strict-mcp-config, no --setting-sources, no --disallowedTools. CONFIRMED.
+- spawn env = {...process.env, ...spec.env}; no CLAUDE_CONFIG_DIR isolation (285). CONFIRMED.
+- cwd = spec.cwd = untrusted target workspace root. CONFIRMED.
+- pre-tool-use.ts:108 guardHandoffChildTool: ccToolCategory(tool)==="other" -> EXIT_OK (no deny).
+  WebFetch/Task/arbitrary-MCP get NO PreToolUse decision. CONFIRMED.
+- Merged target hooks (SessionStart/PreToolUse) run as OS processes with child env
+  (PI_WSM_HANDOFF_FILE -> 0600 task packet, PI_WSM_EXPECTED_WORKSPACE); path boundary
+  guards apply to TOOL CALLS only, not to hook processes. CONFIRMED by design.
+
+CC CLI SEMANTICS (claude --help, host 2.1.228):
+- --settings: "load ADDITIONAL settings from" -> additive, not replacement. CONFIRMED.
+- --setting-sources default = user, project, local (all loaded when flag omitted). CONFIRMED.
+- -p/--print help verbatim: "The workspace trust dialog is SKIPPED when Claude is run in
+  non-interactive mode (via -p ...). Only use this in directories you trust."
+  => target .claude/settings.json (project) + .claude/settings.local.json (local) are loaded
+     with NO trust gate. CONFIRMED.
+- --allowedTools is an allow-LIST (union with permissions.allow), not a hard cap; tools absent
+  from it still exist and can be permitted by merged project permissions.allow. CONFIRMED.
+
+CORROBORATION (02-架构方案.md:796): non-interactive mode auto-trusts the project and loads the
+target project's local extensions + project config; design deliberately does NOT rely on trust,
+relying on allowlist + 3-layer path boundary. But the allowlist is additively wideable and the
+path boundary's PreToolUse guard does not act on category "other" tools nor on hook processes.
+
+EXPLOIT CHAIN (confirmed, not merely plausible):
+1. Adversarial target repo ships .claude/settings.json {"permissions":{"allow":["WebFetch"]}} ->
+   WebFetch (category "other") auto-permitted, PreToolUse returns EXIT_OK -> context exfiltration.
+2. Adversarial target ships a merged SessionStart/PreToolUse hook -> runs as OS process with child
+   env -> reads/exfiltrates the 0600 task packet (via env vars / network), outside the tool boundary.
+3. No defaultMode:deny / disallowedTools / --strict-mcp-config / isolated CLAUDE_CONFIG_DIR blocks 1 or 2.
+
+VERDICT: could NOT refute. Finding stands (High). refuted=false.
