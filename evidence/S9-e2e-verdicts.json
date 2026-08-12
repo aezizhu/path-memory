@@ -2,7 +2,7 @@
   "suite": "§9.5 user-perspective E2E",
   "piBinary": "/Users/aezi/.local/bin/pi",
   "piVersion": "0.84.1",
-  "at": "2026-08-12T00:26:58.103+08:00",
+  "at": "2026-08-12T10:50:19.685+08:00",
   "sandbox": "/Users/aezi/Desktop/Pi工作区记忆系统/source/tmp/sandbox-s9",
   "total": 13,
   "passed": 13,
@@ -11,7 +11,7 @@
       "scenario": 1,
       "title": "首次进入 A 自动建 Agent，A 内零新记忆文件",
       "verdict": "PASS",
-      "detail": "{\"workspaceId\":\"4a33c784-9755-4e48-a7fb-6c5603c96d47\",\"wsAFiles\":[\"README.md\"]}"
+      "detail": "{\"workspaceId\":\"71185772-7fff-43e9-acd8-46867b0590f4\",\"wsAFiles\":[\"README.md\"]}"
     },
     {
       "scenario": 2,
@@ -29,7 +29,7 @@
       "scenario": 4,
       "title": "B 能读取 Master，但不能读取 A1",
       "verdict": "PASS",
-      "detail": "{\"workspaceIdB\":\"9fe6171a-1e96-428d-aea5-dacd7dab8e8f\"}"
+      "detail": "{\"workspaceIdB\":\"04e5bc8b-bc4e-44a3-9e38-31c0b518b942\"}"
     },
     {
       "scenario": 5,
@@ -41,19 +41,19 @@
       "scenario": 6,
       "title": "Master promote 未确认时 hash 不变",
       "verdict": "PASS",
-      "detail": "{\"proposalId\":\"p-1786465611572-7dbe6ef6\",\"promoteOutcome\":\"denied\",\"promoteIsError\":true,\"masterRevision\":1}"
+      "detail": "{\"proposalId\":\"p-1786503013433-1c2e9046\",\"promoteOutcome\":\"denied\",\"promoteIsError\":true,\"masterRevision\":1}"
     },
     {
       "scenario": 7,
       "title": "A handoff 到 B，B 只收到最小任务包",
       "verdict": "PASS",
-      "detail": "{\"handoffId\":\"d7d2eb2d-332f-4960-b6f0-ebf6698aa7c6\",\"fromA\":\"4a33c784-9755-4e48-a7fb-6c5603c96d47\",\"toB\":\"9fe6171a-1e96-428d-aea5-dacd7dab8e8f\"}"
+      "detail": "{\"handoffId\":\"b8dd580b-b0be-4e04-b434-e478bbb1d327\",\"fromA\":\"71185772-7fff-43e9-acd8-46867b0590f4\",\"toB\":\"04e5bc8b-bc4e-44a3-9e38-31c0b518b942\"}"
     },
     {
       "scenario": 8,
       "title": "footer、doctor 和模型回答的 workspace ID 一致",
       "verdict": "PASS",
-      "detail": "{\"workspaceId\":\"4a33c784-9755-4e48-a7fb-6c5603c96d47\",\"agentName\":\"ws-A\"}"
+      "detail": "{\"workspaceId\":\"71185772-7fff-43e9-acd8-46867b0590f4\",\"agentName\":\"ws-A\"}"
     },
     {
       "scenario": 9,

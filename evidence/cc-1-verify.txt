@@ -1,0 +1,3 @@
+A) PASS: Pi tool schema JSON-identical to HEAD (4397 bytes); enums 15/17
+B) PASS: read-only snapshot {"agentName":"ws","layers":"master+workspace","revision":0,"health":"healthy"} == full; zero writes (15 files unchanged)
+cc1-verify: ALL PASS

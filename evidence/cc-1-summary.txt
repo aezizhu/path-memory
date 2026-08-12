@@ -1,0 +1,20 @@
+CC-1 verification summary (2026-08-12 10:46 +08)
+tsc --noEmit: exit 0
+test:unit -> All 29 test files passed (tests/unit)
+test:integration -> All 5 test files passed (tests/integration)
+test:security -> All 5 test files passed (tests/security)
+test:e2e -> All 2 test files passed (tests/e2e)
+test:concurrency -> All 2 test files passed (tests/concurrency)
+test:migration -> All 4 test files passed (tests/migration)
+
+adversarial checks:
+A) PASS: Pi tool schema JSON-identical to HEAD (4397 bytes); enums 15/17
+B) PASS: read-only snapshot {"agentName":"ws","layers":"master+workspace","revision":0,"health":"healthy"} == full; zero writes (15 files unchanged)
+cc1-verify: ALL PASS
+
+=== mutation 1: @anthropic-ai import in adapters/shared -> guard must FAIL ===
+mutation 1 detected: guard failed as expected (exit nonzero)
+=== mutation 2: @earendil-works import in adapters/claude-code -> guard must FAIL ===
+mutation 2 detected: guard failed as expected (exit nonzero)
+=== clean tree: guard must PASS ===
+# pass 3

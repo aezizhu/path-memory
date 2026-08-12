@@ -1,0 +1,348 @@
+
+> path-memory@0.1.0 test:integration
+> tests/run-all.sh tests/integration
+
+--- tests/integration/handoff-broker.test.ts ---
+TAP version 13
+# Subtest: HandoffBroker（真实 store＋FakeExecutor）
+    # Subtest: A→B 成功：completed＋result＋artifacts＋task.prompt 0600＋spawn 形态
+    ok 1 - A→B 成功：completed＋result＋artifacts＋task.prompt 0600＋spawn 形态
+      ---
+      duration_ms: 101.494708
+      type: 'test'
+      ...
+    # Subtest: 预检失败（目标路径消失）→ failed(target-unavailable)，不 spawn
+    ok 2 - 预检失败（目标路径消失）→ failed(target-unavailable)，不 spawn
+      ---
+      duration_ms: 74.104166
+      type: 'test'
+      ...
+    # Subtest: resolver 失配（目标条目路径被指向他处）→ failed(target-unavailable)
+    ok 3 - resolver 失配（目标条目路径被指向他处）→ failed(target-unavailable)
+      ---
+      duration_ms: 100.482125
+      type: 'test'
+      ...
+    # Subtest: spawn 失败 → failed(spawn-error)：不滞留 accepted、不落 cancelled(expired)
+    ok 4 - spawn 失败 → failed(spawn-error)：不滞留 accepted、不落 cancelled(expired)
+      ---
+      duration_ms: 83.240959
+      type: 'test'
+      ...
+    # Subtest: 退出 0 但无有效回传 → failed(report-invalid)＋差异证据（不 completed、不误判 orphaned）
+    ok 5 - 退出 0 但无有效回传 → failed(report-invalid)＋差异证据（不 completed、不误判 orphaned）
+      ---
+      duration_ms: 99.775958
+      type: 'test'
+      ...
+    # Subtest: 退出码 86／stderr 标记 → failed(workspace-mismatch)
+    ok 6 - 退出码 86／stderr 标记 → failed(workspace-mismatch)
+      ---
+      duration_ms: 138.653667
+      type: 'test'
+      ...
+    # Subtest: 非零退出 → failed(error)，保存诊断，绝不 completed
+    ok 7 - 非零退出 → failed(error)，保存诊断，绝不 completed
+      ---
+      duration_ms: 100.816917
+      type: 'test'
+      ...
+    # Subtest: 用户取消（AbortSignal）→ cancelled(user-abort)，不落 failed
+    ok 8 - 用户取消（AbortSignal）→ cancelled(user-abort)，不落 failed
+      ---
+      duration_ms: 193.268916
+      type: 'test'
+      ...
+    # Subtest: 执行超时 → failed(timeout)（SIGTERM→SIGKILL 由 executor 承担）
+    ok 9 - 执行超时 → failed(timeout)（SIGTERM→SIGKILL 由 executor 承担）
+      ---
+      duration_ms: 307.699792
+      type: 'test'
+      ...
+    # Subtest: writeGrant：无授权剥离写工具；有效授权解锁并加入 workspace_memory；过期剥离
+    ok 10 - writeGrant：无授权剥离写工具；有效授权解锁并加入 workspace_memory；过期剥离
+      ---
+      duration_ms: 195.693125
+      type: 'test'
+      ...
+    # Subtest: spawn 成功后 accepted→running 转换失败：强制 kill 子进程，不泄漏（回归）
+    ok 11 - spawn 成功后 accepted→running 转换失败：强制 kill 子进程，不泄漏（回归）
+      ---
+      duration_ms: 80.761875
+      type: 'test'
+      ...
+    # Subtest: maxParallel 触顶：HandoffBusyError 且 envelope 保持 accepted
+    ok 12 - maxParallel 触顶：HandoffBusyError 且 envelope 保持 accepted
+      ---
+      duration_ms: 105.286125
+      type: 'test'
+      ...
+    1..12
+ok 1 - HandoffBroker（真实 store＋FakeExecutor）
+  ---
+  duration_ms: 1583.298
+  type: 'suite'
+  ...
+1..1
+# tests 12
+# suites 1
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1658.403
+--- tests/integration/handoff-child.test.ts ---
+TAP version 13
+# PI_WSM_WORKSPACE_MISMATCH: expected=76bf8455-15c1-42de-ab49-42ac373ea194 resolved=0209b823-3347-4099-ab44-bcc5b9d08a74
+# Subtest: handoff 子进程边界（AC-22）
+    # Subtest: 子进程会话：workspace 校验通过＋任务包注入 before_agent_start
+    ok 1 - 子进程会话：workspace 校验通过＋任务包注入 before_agent_start
+      ---
+      duration_ms: 27.178542
+      type: 'test'
+      ...
+    # Subtest: tool_call：读取 A 私有 memory 被拒绝并写审计（AC-22）
+    ok 2 - tool_call：读取 A 私有 memory 被拒绝并写审计（AC-22）
+      ---
+      duration_ms: 0.697291
+      type: 'test'
+      ...
+    # Subtest: tool_call：master 与目标自身 workspace 允许读取
+    ok 3 - tool_call：master 与目标自身 workspace 允许读取
+      ---
+      duration_ms: 0.698333
+      type: 'test'
+      ...
+    # Subtest: tool_call：写中央存储／agent-home 与敏感 bash 均被拒绝
+    ok 4 - tool_call：写中央存储／agent-home 与敏感 bash 均被拒绝
+      ---
+      duration_ms: 0.616917
+      type: 'test'
+      ...
+    # Subtest: 非 handoff 会话：拦截不生效（普通读取放行）
+    ok 5 - 非 handoff 会话：拦截不生效（普通读取放行）
+      ---
+      duration_ms: 34.155042
+      type: 'test'
+      ...
+    # Subtest: workspace 失配：exit 86＋stderr 标记＋审计，不执行任务（工作项 11）
+    ok 6 - workspace 失配：exit 86＋stderr 标记＋审计，不执行任务（工作项 11）
+      ---
+      duration_ms: 17.376709
+      type: 'test'
+      ...
+    1..6
+ok 1 - handoff 子进程边界（AC-22）
+  ---
+  duration_ms: 141.54675
+  type: 'suite'
+  ...
+1..1
+# tests 6
+# suites 1
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 688.248333
+--- tests/integration/handoff-tool.test.ts ---
+TAP version 13
+# Subtest: workspace_memory 协作动作（Phase 7）
+    # Subtest: 注册面：全量 15 动作（12 非协作＋agents/handoff/inbox）在 schema
+    ok 1 - 注册面：全量 15 动作（12 非协作＋agents/handoff/inbox）在 schema
+      ---
+      duration_ms: 0.596459
+      type: 'test'
+      ...
+    # Subtest: agents：只暴露公开投影字段，绝无 canonicalPath／私有 memory
+    ok 2 - agents：只暴露公开投影字段，绝无 canonicalPath／私有 memory
+      ---
+      duration_ms: 18.075084
+      type: 'test'
+      ...
+    # Subtest: handoff：工具面创建落 pending（需用户确认）＋去重
+    ok 3 - handoff：工具面创建落 pending（需用户确认）＋去重
+      ---
+      duration_ms: 26.332167
+      type: 'test'
+      ...
+    # Subtest: handoff envelope 可见性：第三方 workspace 读取拒绝＋审计（§6.8）
+    ok 4 - handoff envelope 可见性：第三方 workspace 读取拒绝＋审计（§6.8）
+      ---
+      duration_ms: 42.285334
+      type: 'test'
+      ...
+    # Subtest: inbox：列出待处理 handoff（工具面只读，接受仅命令面确认）
+    ok 5 - inbox：列出待处理 handoff（工具面只读，接受仅命令面确认）
+      ---
+      duration_ms: 17.992708
+      type: 'test'
+      ...
+    # Subtest: print 模式 /memory-inbox：不触发 accepted（fail closed），/memory-agents 输出公开 profile
+    ok 6 - print 模式 /memory-inbox：不触发 accepted（fail closed），/memory-agents 输出公开 profile
+      ---
+      duration_ms: 18.8275
+      type: 'test'
+      ...
+    1..6
+ok 1 - workspace_memory 协作动作（Phase 7）
+  ---
+  duration_ms: 207.597791
+  type: 'suite'
+  ...
+1..1
+# tests 6
+# suites 1
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 764.541
+--- tests/integration/pi-adapter-lifecycle.test.ts ---
+TAP version 13
+# Subtest: PiHostAdapter 生命周期（进程内集成）
+    # Subtest: 注册面：workspace_memory 十二个非协作动作＋十一条命令
+    ok 1 - 注册面：workspace_memory 十二个非协作动作＋十一条命令
+      ---
+      duration_ms: 0.338458
+      type: 'test'
+      ...
+    # Subtest: session_start（tui）：runtime 构建、workspace 注册、footer 状态
+    ok 2 - session_start（tui）：runtime 构建、workspace 注册、footer 状态
+      ---
+      duration_ms: 31.357792
+      type: 'test'
+      ...
+    # Subtest: initialize 动作：master／workspace 骨架＋config.json（幂等）
+    ok 3 - initialize 动作：master／workspace 骨架＋config.json（幂等）
+      ---
+      duration_ms: 65.418458
+      type: 'test'
+      ...
+    # Subtest: before_agent_start：event.systemPrompt + overlay 追加注入（不替换）
+    ok 4 - before_agent_start：event.systemPrompt + overlay 追加注入（不替换）
+      ---
+      duration_ms: 17.675292
+      type: 'test'
+      ...
+    # Subtest: ADR-11：非 checkpoint turn 核心前缀字节稳定；Master 变更受控刷新
+    ok 5 - ADR-11：非 checkpoint turn 核心前缀字节稳定；Master 变更受控刷新
+      ---
+      duration_ms: 18.245375
+      type: 'test'
+      ...
+    # Subtest: 首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user
+    ok 6 - 首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user
+      ---
+      duration_ms: 0.456042
+      type: 'test'
+      ...
+    # Subtest: json 模式：需确认写入 fail closed；append＋明确用户意图放行
+    ok 7 - json 模式：需确认写入 fail closed；append＋明确用户意图放行
+      ---
+      duration_ms: 41.992583
+      type: 'test'
+      ...
+    # Subtest: 模型自主长期写入只落 proposal（无明确用户记忆意图）
+    ok 8 - 模型自主长期写入只落 proposal（无明确用户记忆意图）
+      ---
+      duration_ms: 29.986542
+      type: 'test'
+      ...
+    # Subtest: tui 模式：overwrite 经确认执行并强制备份；forget→restore 闭环
+    ok 9 - tui 模式：overwrite 经确认执行并强制备份；forget→restore 闭环
+      ---
+      duration_ms: 68.038083
+      type: 'test'
+      ...
+    # Subtest: status／search／doctor 动作返回 §6.9 契约字段
+    ok 10 - status／search／doctor 动作返回 §6.9 契约字段
+      ---
+      duration_ms: 5.390542
+      type: 'test'
+      ...
+    # Subtest: /memory-status 与 /memory-doctor 命令输出；非交互命令 fail closed
+    ok 11 - /memory-status 与 /memory-doctor 命令输出；非交互命令 fail closed
+      ---
+      duration_ms: 20.913834
+      type: 'test'
+      ...
+    # Subtest: 协作命令已实装（Phase 7）：不再是占位，/memory-agents 输出公开 profile
+    ok 12 - 协作命令已实装（Phase 7）：不再是占位，/memory-agents 输出公开 profile
+      ---
+      duration_ms: 16.943709
+      type: 'test'
+      ...
+    # Subtest: 错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆
+    ok 13 - 错误 cwd 隔离：ws-B 绑定不同 workspace，不加载 ws-A 私有记忆
+      ---
+      duration_ms: 27.219708
+      type: 'test'
+      ...
+    # Subtest: full restart 语义：磁盘变更在新 session_start 后实际生效
+    ok 14 - full restart 语义：磁盘变更在新 session_start 后实际生效
+      ---
+      duration_ms: 27.282417
+      type: 'test'
+      ...
+    # Subtest: session_shutdown：footer 清理、runtime 失效、有限时间返回
+    ok 15 - session_shutdown：footer 清理、runtime 失效、有限时间返回
+      ---
+      duration_ms: 38.437459
+      type: 'test'
+      ...
+    1..15
+ok 1 - PiHostAdapter 生命周期（进程内集成）
+  ---
+  duration_ms: 438.1425
+  type: 'suite'
+  ...
+1..1
+# tests 15
+# suites 1
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 989.940792
+--- tests/integration/pi-sandbox-smoke.test.ts ---
+TAP version 13
+# Subtest: Pi 沙箱冒烟（真实 pi 进程）
+    # Subtest: print 模式：扩展加载、workspace 解析、工具注册、真实记忆注入
+    ok 1 - print 模式：扩展加载、workspace 解析、工具注册、真实记忆注入
+      ---
+      duration_ms: 2334.488625
+      type: 'test'
+      ...
+    # Subtest: json 模式：同一注入面成立（AC-18 本阶段模式矩阵）
+    ok 2 - json 模式：同一注入面成立（AC-18 本阶段模式矩阵）
+      ---
+      duration_ms: 1741.871
+      type: 'test'
+      ...
+    # Subtest: 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本测试创建
+    ok 3 - 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本测试创建
+      ---
+      duration_ms: 0.16275
+      type: 'test'
+      ...
+    1..3
+ok 1 - Pi 沙箱冒烟（真实 pi 进程）
+  ---
+  duration_ms: 4153.321167
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4968.332417
+All 5 test files passed (tests/integration)

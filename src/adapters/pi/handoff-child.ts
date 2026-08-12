@@ -1,15 +1,17 @@
 /**
- * Handoff 目标侧子进程适配（02-架构方案 §10.3，03-完整开发计划 Phase 7
- * 工作项 10／11／14）。
+ * Handoff 目标侧子进程适配——Pi 宿主部分（02-架构方案 §10.3，03-完整
+ * 开发计划 Phase 7 工作项 10／11／14）。
  *
+ * CC-1 提升：detectHandoffChild／readChildTaskPacket／buildChildTaskOverlay
+ * 已移入 src/collaboration/handoff-child-env.ts（host-neutral，只读
+ * env/fs），此处 re-export 保持既有导入路径。本文件保留依赖 Pi 事件面
+ * 的部分：
  * - session_start：校验 resolver 解析出的 workspace UUID 与
  *   PI_WSM_EXPECTED_WORKSPACE 一致；失配 → stderr 标记＋退出码 86，
  *   broker 侧回报 failed(workspace-mismatch)；
- * - 任务正文：从 0600 任务文件读取并注入本会话上下文（模型不读该文件）；
  * - 工具层路径拒绝（三层数据边界第 1 层／AC-22）：`tool_call` 事件拦截
  *   read／grep／find／ls／write／edit／bash，拒绝越权路径并写审计。
  */
-import fs from "node:fs";
 import type { ExtensionAPI, ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { appendAuditLineSync } from "../../storage/registry/atomic-file.js";
 import { registryLayout } from "../../storage/registry/registry-paths.js";
@@ -21,35 +23,19 @@ import {
 } from "../../collaboration/data-boundary.js";
 import type { BoundaryDecision, HandoffBoundary } from "../../collaboration/data-boundary.js";
 import {
-  ENV_EXPECTED_WORKSPACE,
-  ENV_HANDOFF_DEPTH,
-  ENV_HANDOFF_FILE,
-  ENV_HANDOFF_ID,
   WORKSPACE_MISMATCH_EXIT_CODE,
   WORKSPACE_MISMATCH_MARKER,
 } from "../../collaboration/handoff-protocol.js";
+import { detectHandoffChild } from "../../collaboration/handoff-child-env.js";
+import type { HandoffChildEnv } from "../../collaboration/handoff-child-env.js";
 import type { WorkspaceMemoryRuntime } from "./runtime.js";
 
-export interface HandoffChildEnv {
-  readonly handoffId: string;
-  readonly taskFile: string;
-  readonly depth: number;
-  readonly expectedWorkspaceId: string;
-}
-
-/** 从环境变量识别 handoff 子进程（§10.3 元数据经环境变量传递）。 */
-export function detectHandoffChild(env: NodeJS.ProcessEnv = process.env): HandoffChildEnv | null {
-  const handoffId = env[ENV_HANDOFF_ID];
-  const expected = env[ENV_EXPECTED_WORKSPACE];
-  if (!handoffId || !expected) return null;
-  const depth = Number.parseInt(env[ENV_HANDOFF_DEPTH] ?? "0", 10);
-  return {
-    handoffId,
-    taskFile: env[ENV_HANDOFF_FILE] ?? "",
-    depth: Number.isFinite(depth) && depth >= 0 ? depth : 0,
-    expectedWorkspaceId: expected,
-  };
-}
+export {
+  buildChildTaskOverlay,
+  detectHandoffChild,
+  readChildTaskPacket,
+} from "../../collaboration/handoff-child-env.js";
+export type { HandoffChildEnv } from "../../collaboration/handoff-child-env.js";
 
 /**
  * 目标绑定校验（工作项 11）：resolver 解析结果必须等于
@@ -80,27 +66,6 @@ export function enforceChildWorkspaceBinding(
   );
   exit(WORKSPACE_MISMATCH_EXIT_CODE);
   return false;
-}
-
-/** 任务正文读取（0600 文件；模型无需也不应以工具读取该文件）。 */
-export function readChildTaskPacket(child: HandoffChildEnv): string | null {
-  if (!child.taskFile) return null;
-  try {
-    return fs.readFileSync(child.taskFile, "utf-8");
-  } catch {
-    return null;
-  }
-}
-
-/** 注入本会话上下文的任务段（before_agent_start 追加）。 */
-export function buildChildTaskOverlay(packet: string): string {
-  return [
-    "# Handoff Task Context",
-    "",
-    "本会话是一次跨 Agent handoff 的目标执行会话；任务正文如下（已由记忆扩展注入，无需读取任务文件）：",
-    "",
-    packet,
-  ].join("\n");
 }
 
 /** 从内建工具输入中提取路径类参数（read/grep/find/ls 的 path；缺省 cwd）。 */

@@ -44,10 +44,11 @@ export interface ComposeInput {
   readonly retrieved?: readonly RetrievedMemoryItem[];
   readonly budget?: ContextBudgetBytes;
   /**
-   * 首跑引导需求（非阻塞）。master＝主记忆用户资料从未设置；
-   * workspace＝当前工作区尚未定义用途（publicRole 为空）。
-   * 任一为真时，在稳定核心前缀注入一段一次性引导指令，指导 Agent
-   * 主动招呼用户并采集初始记忆；用户直接给任务时不得因此阻塞。
+   * 首跑引导需求（非阻塞，FR-03／§6.6.1）。master＝主记忆用户资料从未
+   * 设置；workspace＝当前工作区尚未定义用途（publicRole 为空）。判定由
+   * onboarding.ts 的 detectOnboardingNeed 提供。任一为真时，在稳定核心
+   * 前缀注入一段一次性引导 segment，指导 Agent 主动招呼用户并采集初始
+   * 记忆；用户直接给任务时不得因此阻塞；条件消失后零注入。
    */
   readonly onboarding?: OnboardingNeed;
 }
@@ -72,16 +73,19 @@ export interface ComposeResult {
 
 const HEADER = "# Workspace Memory Context\n";
 
+const ONBOARDING_TITLE = "Onboarding";
+const ONBOARDING_SOURCE_LABEL = "[source: system · first-run guidance]";
+
 /**
- * 首跑引导文本（模型可见指令；非阻塞、只问一次、填过即止）。
- * 由 runtime 依据 master.user 是否仍为骨架、workspace.publicRole 是否为空触发。
+ * 首跑引导正文（模型可见指令；非阻塞、只问一次、填过即止，FR-03／§6.6.1）。
+ * 触发判定见 onboarding.ts（detectOnboardingNeed）：master.user 仍为骨架、
+ * workspace.publicRole 为空；两条件独立成行。返回 null＝无需引导。
  */
-function onboardingBlock(need: OnboardingNeed): string | null {
+function onboardingBody(need: OnboardingNeed): string | null {
   if (!need.master && !need.workspace) return null;
-  const lines: string[] = ["\n## Onboarding", "[source: system · first-run guidance]", ""];
-  lines.push(
+  const lines: string[] = [
     "本回合请先自然地招呼用户，再按下列未完成项主动发问（一次即可，不要重复唠叨）：",
-  );
+  ];
   if (need.master) {
     lines.push(
       "- 主记忆尚未设置用户资料：请询问怎么称呼用户、用户的角色/工作重点、偏好的沟通风格；" +
@@ -97,7 +101,12 @@ function onboardingBlock(need: OnboardingNeed): string | null {
   lines.push(
     "非阻塞原则：若用户直接给出任务，就先执行任务，可稍后再补问；绝不能因为引导而拒绝或拖延正常工作。",
   );
-  return lines.join("\n") + "\n";
+  return lines.join("\n");
+}
+
+/** 引导段渲染（与其他段同构：标题＋来源标注＋正文；来源为 system 指令）。 */
+function renderOnboarding(body: string): string {
+  return `\n## ${ONBOARDING_TITLE}\n${ONBOARDING_SOURCE_LABEL}\n\n${body}\n`;
 }
 
 const BOUNDARIES_CONTENT = [
@@ -379,8 +388,29 @@ export function composeContext(input: ComposeInput): ComposeResult {
       `\n> ⚠ protected principles 超出 masterCore 预算 ${protectedOverrunBytes} 字节，已完整保留（FR-11：请整理 PRINCIPLES.md，而非依赖截断）。\n`,
     );
   }
-  const onboardingText = input.onboarding ? onboardingBlock(input.onboarding) : null;
-  if (onboardingText) coreParts.push(onboardingText);
+  // FR-03 首跑引导段（§6.6.1）：任一"未设置"条件成立时注入，属稳定核心
+  // 前缀、位于 boundaries 之前；不参与任何预算组——绝不挤占 protected
+  // principles（masterCore）预算，也不因超限被裁剪；条件消失后 runtime
+  // 不再传入 onboarding → 零注入。
+  const onboardingText = input.onboarding ? onboardingBody(input.onboarding) : null;
+  const onboardingSegment: ComposedSegment | null =
+    onboardingText === null
+      ? null
+      : {
+          title: ONBOARDING_TITLE,
+          // 引导指向 Master 用户资料与工作区身份的初始化；OverlaySegment 的
+          // layer 仅允许 master|workspace，取 master；kind 沿用现有 "core"
+          // 分类（稳定核心前缀成员），precedence 记 master-defaults（6/7）。
+          layer: "master",
+          revision: input.master?.manifest.revision ?? 0,
+          content: onboardingText,
+          kind: "core",
+          untrusted: false,
+          precedence: "master-defaults",
+          bytes: byteLength(onboardingText),
+          truncatedBytes: 0,
+        };
+  if (onboardingText) coreParts.push(renderOnboarding(onboardingText));
   coreParts.push(renderSection(boundaries, input.workspaceId));
   const corePrefixText = coreParts.join("");
 
@@ -398,7 +428,7 @@ export function composeContext(input: ComposeInput): ComposeResult {
     truncatedBytes: 0,
   }));
 
-  const coreSegments: ComposedSegment[] = [...sections, boundaries].map((s) => ({
+  const toSegment = (s: MutableSection): ComposedSegment => ({
     title: s.title,
     layer: s.layer,
     revision: s.revision,
@@ -408,9 +438,17 @@ export function composeContext(input: ComposeInput): ComposeResult {
     precedence: s.precedence,
     bytes: s.bytes,
     truncatedBytes: s.truncatedBytes,
-  }));
+  });
+  // 段序与 corePrefixText 渲染一致：核心各段 → onboarding（条件性）→ boundaries。
+  const coreSegments: ComposedSegment[] = [
+    ...sections.map(toSegment),
+    ...(onboardingSegment ? [onboardingSegment] : []),
+    toSegment(boundaries),
+  ];
 
-  const sectionReports: BudgetSectionReport[] = [...sections, boundaries].map((s) => ({
+  // 预算报告分段视图与 coreSegments 同源（onboarding 出现在报告中，但其
+  // 字节不计入 masterCore/workspaceCore 组占用——见 report 字段计算）。
+  const sectionReports: BudgetSectionReport[] = coreSegments.map((s) => ({
     title: s.title,
     bytes: s.bytes,
     truncatedBytes: s.truncatedBytes,
