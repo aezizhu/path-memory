@@ -42,6 +42,7 @@ import type { ComposeInput, ComposeResult } from "../../core/services/composer.j
 import { retrieveRelevant } from "../../core/services/retrieval.js";
 import type { ResolvedWorkspace } from "../../core/domain/registry-types.js";
 import type { CoreContextSnapshot, RetrievedMemoryItem } from "../../core/domain/memory-types.js";
+import { MASTER_SCOPE_ID } from "../../core/domain/ids.js";
 import type { Revision, WorkspaceId } from "../../core/domain/ids.js";
 import type { MasterMemory } from "../../core/domain/master-memory.js";
 import type { WorkspaceMemory } from "../../core/domain/workspace-memory.js";
@@ -304,7 +305,8 @@ export class WorkspaceMemoryRuntime {
       if (outcome.kind === "no-workspace") {
         // 禁止根（§7.1 规则 2）：仅 Master 模式——无工作区 overlay、
         // 无 Agent 人格、零注册；不是 degraded（available 语义不受污染），
-        // 写路径开放仅指 Master（工作区级动作因 resolved=null 被拒）。
+        // 写路径开放仅指 Master（工作区级动作因 resolved=null 被拒；
+        // master 目标 proposal 锚定 MASTER_SCOPE_ID，见 governance/memory-actions）。
         return new WorkspaceMemoryRuntime({
           options,
           configLoad,
@@ -438,8 +440,8 @@ export class WorkspaceMemoryRuntime {
   }
 
   private composeInput(layers: LayerSnapshots, retrieved: readonly RetrievedMemoryItem[]): ComposeInput {
-    const workspaceId =
-      this.resolved?.workspaceId ?? ("00000000-0000-4000-8000-000000000000" as WorkspaceId);
+    // 无 workspace 时以 master 作用域哨兵占位（与 proposal 锚点同一保留 ID）。
+    const workspaceId = this.resolved?.workspaceId ?? MASTER_SCOPE_ID;
     return {
       workspaceId,
       master: layers.master,

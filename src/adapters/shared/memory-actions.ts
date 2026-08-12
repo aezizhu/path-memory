@@ -31,6 +31,7 @@ import { Type } from "typebox";
 import type { Static } from "typebox";
 import { MASTER_FILES } from "../../core/domain/master-memory.js";
 import type { MasterFileName } from "../../core/domain/master-memory.js";
+import { MASTER_SCOPE_ID } from "../../core/domain/ids.js";
 import type { WorkspaceId } from "../../core/domain/ids.js";
 import type { WorkspaceFileName } from "../../core/domain/workspace-memory.js";
 import type { HandoffEnvelope } from "../../core/domain/handoff.js";
@@ -537,16 +538,22 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
 
     case "write": {
       assertWritable(runtime, action);
-      const workspaceId = assertWorkspaceBound(runtime, action);
       const layer = requireParam(params.layer, "layer", base);
       const content = requireParam(params.content, "content", base);
       const reason = requireParam(params.reason, "reason", base);
 
       if (layer === "daily") {
+        const workspaceId = assertWorkspaceBound(runtime, action);
         const date = params.date ?? nowSingaporeIso(Date.now()).slice(0, 10);
         const result = await runtime.governance!.writeDaily(workspaceId as never, date, content, "model");
         return fromGovernance(action, workspaceId, "workspace-daily", `daily/${date}.md`, result);
       }
+
+      // master 层免除 workspace 绑定：master-only（no-workspace）会话仍可写
+      //（§6.6.1 master 引导指向此路径）——explicit → 确认直写；模型自主 →
+      // proposal-only，无发起 workspace 时由 governance 锚定 MASTER_SCOPE_ID。
+      const workspaceId =
+        layer === "master" ? runtime.workspaceId : assertWorkspaceBound(runtime, action);
 
       const file = requireParam(params.file, "file", base);
       // 写入意图（§6.8）：当前用户输入明确要求持久化 → explicit-user-request；
@@ -567,7 +574,8 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
           throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: file, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "invalid-params", error: `workspace 长期写入仅限 MEMORY.md/DECISIONS.md（IDENTITY.md 走 /memory-init 两步投影协议）` });
         }
         target = { layer: "workspace", file };
-        targetPath = runtime.workspaceStore!.layout.workspaceFilePath(workspaceId, file);
+        // workspace 分支的 workspaceId 必经 assertWorkspaceBound（非 null）。
+        targetPath = runtime.workspaceStore!.layout.workspaceFilePath(workspaceId!, file);
       }
 
       const revisions = runtime.currentRevisions();
@@ -620,11 +628,14 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
 
     case "propose": {
       assertWritable(runtime, action);
-      const workspaceId = assertWorkspaceBound(runtime, action);
       const layer = requireParam(params.layer, "layer", base);
       if (layer === "daily") {
-        throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "invalid-params", error: "propose 目标层仅 master/workspace" });
+        throw new ToolError({ ...base, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "invalid-params", error: "propose 目标层仅 master/workspace" });
       }
+      // master 层免除 workspace 绑定（master-only 会话可提案；proposal 锚点
+      // 由 governance 落 MASTER_SCOPE_ID）；workspace 层照旧要求绑定。
+      const workspaceId =
+        layer === "master" ? runtime.workspaceId : assertWorkspaceBound(runtime, action);
       const file = requireParam(params.file, "file", base);
       const content = requireParam(params.content, "content", base);
       const reason = requireParam(params.reason, "reason", base);
@@ -647,7 +658,12 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
 
     case "promote": {
       assertWritable(runtime, action);
-      const workspaceId = assertWorkspaceBound(runtime, action);
+      // master-only（no-workspace）：master 目标 proposal 锚定 MASTER_SCOPE_ID
+      //（与 write/propose/forget(master) 落点同锚）；其余无绑定场景照旧拒绝。
+      const workspaceId =
+        runtime.workspaceId === null && runtime.noWorkspace !== null
+          ? MASTER_SCOPE_ID
+          : assertWorkspaceBound(runtime, action);
       if (!params.proposalId) {
         const pending = runtime.proposalStore!.list(workspaceId as never, { status: "pending" });
         return ok({
@@ -679,8 +695,11 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
 
     case "forget": {
       assertWritable(runtime, action);
-      const workspaceId = assertWorkspaceBound(runtime, action);
       const layer = requireParam(params.layer, "layer", base);
+      // master 分支免除 workspace 绑定（forget(master)＝仅生成提案，master-only
+      // 会话锚定 MASTER_SCOPE_ID）；workspace 分支照旧要求绑定。
+      const workspaceId =
+        layer === "master" ? runtime.workspaceId : assertWorkspaceBound(runtime, action);
       const file = requireParam(params.file, "file", base);
       const content = requireParam(params.content, "content", base);
       const reason = requireParam(params.reason, "reason", base);
@@ -702,7 +721,8 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
       if (!isWorkspaceWritable(file)) {
         throw new ToolError({ ...base, workspaceId, revision: null, fileOrRecordId: file, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "invalid-params", error: `forget(workspace) 仅限 MEMORY.md/DECISIONS.md` });
       }
-      const targetPath = runtime.workspaceStore!.layout.workspaceFilePath(workspaceId, file);
+      // workspace 分支的 workspaceId 必经 assertWorkspaceBound（非 null）。
+      const targetPath = runtime.workspaceStore!.layout.workspaceFilePath(workspaceId!, file);
       const result = await deps.queue(targetPath, () =>
         runtime.governance!.forgetWorkspace({
           workspaceId: workspaceId as never,

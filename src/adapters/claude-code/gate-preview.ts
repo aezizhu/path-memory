@@ -19,11 +19,12 @@
  */
 import { MASTER_FILES } from "../../core/domain/master-memory.js";
 import type { MasterFileName } from "../../core/domain/master-memory.js";
+import { MASTER_SCOPE_ID } from "../../core/domain/ids.js";
 import type { WorkspaceId } from "../../core/domain/ids.js";
 import type { ConfirmableAction } from "../../core/ports/confirmation-port.js";
 import { diffLines } from "../../core/services/text-diff.js";
 import { planRebind, rebindConfirmationRequest } from "../../core/services/resolver-rebind.js";
-import { resolveWorkspaceMatch } from "../../core/services/resolver.js";
+import { forbiddenWorkspaceRootReason, resolveWorkspaceMatch } from "../../core/services/resolver.js";
 import { createFsResolverEnv } from "../../storage/registry/resolver-env.js";
 import { assertOutsideRoots } from "../../storage/path-guard.js";
 import { loadCollaborationConfig } from "../../collaboration/collab-config.js";
@@ -214,7 +215,10 @@ function previewWrite(
 /** promote：仅带 proposalId 的应用分支门控（无 id＝只读列表，不确认）。 */
 function previewPromote(runtime: WorkspaceMemoryRuntime, input: Record<string, unknown>): GatePreview {
   const proposalId = str(input.proposalId);
-  const workspaceId = runtime.workspaceId;
+  // master-only（no-workspace）会话：master 目标 proposal 锚定 MASTER_SCOPE_ID
+  //（执行面 memory-actions promote 同锚，§6.6.1）。
+  const workspaceId =
+    runtime.workspaceId ?? (runtime.noWorkspace !== null ? MASTER_SCOPE_ID : null);
   if (proposalId === null || workspaceId === null || !runtime.proposalStore) return NOT_GATED;
   const proposal = runtime.proposalStore.load(workspaceId as never, proposalId);
   if (!proposal || proposal.status !== "pending") return NOT_GATED;
@@ -264,11 +268,11 @@ function previewForget(runtime: WorkspaceMemoryRuntime, input: Record<string, un
   const content = str(input.content);
   const reason = str(input.reason);
   if (layer === null || file === null || content === null || reason === null) return NOT_GATED;
-  const workspaceId = runtime.workspaceId;
-  if (workspaceId === null) return NOT_GATED;
   const layers = runtime.loadLayers();
   const revisions = runtime.currentRevisions();
 
+  // master 分支免除 workspace 绑定（master-only 会话仍可发起 forget(master)
+  // 提案，锚定 MASTER_SCOPE_ID——与执行面 memory-actions/governance 同源）。
   if (layer === "master") {
     if (!isMasterFile(file)) return NOT_GATED;
     const current = masterContent(layers, file);
@@ -288,6 +292,8 @@ function previewForget(runtime: WorkspaceMemoryRuntime, input: Record<string, un
     };
   }
   if (layer !== "workspace" || !isWorkspaceWritable(file)) return NOT_GATED;
+  const workspaceId = runtime.workspaceId;
+  if (workspaceId === null) return NOT_GATED; // 执行中 unbound 拒绝，不走确认。
   const current = workspaceContent(layers, file);
   const baseRevision =
     typeof input.baseRevision === "number" ? input.baseRevision : (revisions.workspace ?? 0);
@@ -355,6 +361,9 @@ function previewExport(runtime: WorkspaceMemoryRuntime, input: Record<string, un
     if (runtime.registry) {
       const doc = runtime.registry.load();
       for (const [id, entry] of Object.entries(doc.workspaces)) {
+        // 与 governance.exportMemory 同源：禁止根条目（历史误注册家目录等）
+        // 不作为 export 禁写根——否则 stale 条目拒绝 home 下一切导出。
+        if (forbiddenWorkspaceRootReason(entry.canonicalPath, runtime.registry.env)) continue;
         forbidden.push({ root: entry.canonicalPath, label: `workspace ${id}` });
       }
     }

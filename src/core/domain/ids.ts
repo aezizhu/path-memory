@@ -33,6 +33,17 @@ export function asWorkspaceId(value: string): WorkspaceId | null {
   return UUID_PATTERN.test(value) ? (value as WorkspaceId) : null;
 }
 
+/**
+ * master 作用域哨兵 ID（保留 UUID，永不注册为真实 workspace）：
+ * - master-only（no-workspace，§7.1 规则 2）会话中 master 目标 proposal
+ *   的存放锚点——proposals/ 物理位置需要一个 workspace 目录（§6.5），
+ *   无发起 workspace 时挂在本哨兵下，promote 同锚读取；
+ * - composer 在无 workspace 时的占位 workspaceId。
+ * 通过 asWorkspaceId 校验（version=4／variant=8）；真实 v4 随机 UUID
+ * 与全零哨兵碰撞概率可忽略，Registry 亦永不为其建条目。
+ */
+export const MASTER_SCOPE_ID = "00000000-0000-4000-8000-000000000000" as WorkspaceId;
+
 /** 修订号合法性：非负整数。 */
 export function isValidRevision(value: unknown): value is Revision {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;

@@ -10,6 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import { MASTER_SCOPE_ID } from "../../core/domain/ids.js";
 import { renderContextPreview } from "../../core/services/composer.js";
 import { planRebind, confirmRebind } from "../../core/services/resolver-rebind.js";
 import { createFsResolverEnv } from "../../storage/registry/resolver-env.js";
@@ -182,11 +183,14 @@ export function registerMemoryCommands(pi: ExtensionAPI, wiring: CommandWiring):
       const runtime = requireRuntime(wiring, ctx);
       if (!runtime) return;
       if (!requireInteractive(ctx, "/memory-promote")) return;
-      if (runtime.writesBlocked || !runtime.workspaceId || !runtime.governance) {
+      // master-only（no-workspace）会话：master 目标 proposal 锚定
+      // MASTER_SCOPE_ID（与工具面 write/propose/forget(master) 落点同锚）。
+      const anchorId = runtime.workspaceId ?? (runtime.noWorkspace ? MASTER_SCOPE_ID : null);
+      if (runtime.writesBlocked || !anchorId || !runtime.governance) {
         ctx.ui.notify(`无法执行：${runtime.writesBlockedReason ?? "workspace 未绑定"}`, "error");
         return;
       }
-      const workspaceId = runtime.workspaceId;
+      const workspaceId = anchorId;
       const pending = runtime.proposalStore!.list(workspaceId, { status: "pending" });
       if (pending.length === 0) {
         ctx.ui.notify("没有待审 proposal", "info");
@@ -221,16 +225,23 @@ export function registerMemoryCommands(pi: ExtensionAPI, wiring: CommandWiring):
       const runtime = requireRuntime(wiring, ctx);
       if (!runtime) return;
       if (!requireInteractive(ctx, "/memory-forget")) return;
-      if (runtime.writesBlocked || !runtime.workspaceId || !runtime.governance) {
+      // master-only（no-workspace）会话仍可发起 forget(master) 提案（锚定
+      // MASTER_SCOPE_ID，governance 内落锚）；工作区选项仅在绑定时提供。
+      if (runtime.writesBlocked || !runtime.governance || (!runtime.workspaceId && !runtime.noWorkspace)) {
         ctx.ui.notify(`无法执行：${runtime.writesBlockedReason ?? "workspace 未绑定"}`, "error");
         return;
       }
       const workspaceId = runtime.workspaceId;
-      const choice = await ctx.ui.select("选择要整理的层/文件", [
-        "workspace/MEMORY.md",
-        "workspace/DECISIONS.md",
-        "master/MEMORY.md（仅生成待确认提案）",
-      ]);
+      const choice = await ctx.ui.select(
+        "选择要整理的层/文件",
+        workspaceId
+          ? [
+              "workspace/MEMORY.md",
+              "workspace/DECISIONS.md",
+              "master/MEMORY.md（仅生成待确认提案）",
+            ]
+          : ["master/MEMORY.md（仅生成待确认提案）"],
+      );
       if (!choice) return;
       const layers = runtime.loadLayers();
       const isMaster = choice.startsWith("master/");
@@ -257,7 +268,8 @@ export function registerMemoryCommands(pi: ExtensionAPI, wiring: CommandWiring):
             reason,
           })
         : await runtime.governance.forgetWorkspace({
-            workspaceId,
+            // workspace 选项仅在绑定时提供（见上方 select 分支）。
+            workspaceId: workspaceId!,
             fileName: choice.includes("MEMORY") ? "MEMORY.md" : "DECISIONS.md",
             newContent: edited,
             baseRevision: revisions.workspace ?? 0,

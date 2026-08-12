@@ -16,7 +16,7 @@
  * - 任何写失败绝不返回成功（store 抛错在此收敛为 ok:false）。
  */
 import type { Revision, WorkspaceId } from "../domain/ids.js";
-import { asWorkspaceId } from "../domain/ids.js";
+import { MASTER_SCOPE_ID, asWorkspaceId } from "../domain/ids.js";
 import type { MasterFileName } from "../domain/master-memory.js";
 import type {
   EvidenceStatus,
@@ -46,6 +46,7 @@ import { appendAuditLineSync, nowSingaporeIso, sha256Hex } from "../../storage/r
 import { atomicWriteFileSync } from "../../storage/registry/atomic-file.js";
 import { assertInsideRoot, assertOutsideRoots } from "../../storage/path-guard.js";
 import { diffLines } from "./text-diff.js";
+import { forbiddenWorkspaceRootReason } from "./resolver.js";
 import { MODEL_GENERATED_ANNOTATION } from "./memory-entry.js";
 
 export interface GovernanceWriteResult {
@@ -207,12 +208,16 @@ export class GovernanceService {
       if (request.target.layer === "workspace-daily" || request.target.layer === "workspace-proposal") {
         return denied(decision.reason); // 政策矛盾防御：daily 层不应走到这里
       }
-      if (request.workspaceId === null || !asWorkspaceId(request.workspaceId)) {
-        // master 目标的 proposal 也挂在发起 workspace 下（proposals/ 物理位置）。
-        return denied("master-target proposal requires an originating workspaceId");
+      // master 目标的 proposal 挂在发起 workspace 下（proposals/ 物理位置）；
+      // master-only（no-workspace）会话无发起 workspace → 锚定 MASTER_SCOPE_ID
+      // 保留哨兵（§6.6.1：master 引导在该模式仍注入，写路径必须可达）。
+      const proposalAnchor =
+        request.workspaceId === null ? MASTER_SCOPE_ID : asWorkspaceId(request.workspaceId);
+      if (!proposalAnchor) {
+        return denied(`invalid workspace id (must be UUID): ${String(request.workspaceId)}`);
       }
       const proposal = this.buildProposal({
-        workspaceId: request.workspaceId,
+        workspaceId: proposalAnchor,
         kind: request.target.layer === "master" ? "promote" : "write",
         targetLayer: request.target.layer,
         targetFile: request.target.file,
@@ -457,9 +462,13 @@ export class GovernanceService {
     return { ok: saved.ok, proposalId, error: saved.error };
   }
 
-  /** 模型自主学习入口：scanner 后仅落 proposal（工作项 3）。 */
+  /**
+   * 模型自主学习入口：scanner 后仅落 proposal（工作项 3）。
+   * workspaceId=null 仅限 master 目标（master-only 会话）：锚定
+   * MASTER_SCOPE_ID；workspace 目标必须携带真实发起 workspace。
+   */
   async propose(input: {
-    readonly workspaceId: WorkspaceId;
+    readonly workspaceId: WorkspaceId | null;
     readonly kind: ProposalKind;
     readonly targetLayer: "master" | "workspace";
     readonly targetFile: string;
@@ -471,8 +480,14 @@ export class GovernanceService {
     readonly evidenceStatus: EvidenceStatus;
     readonly confidence: number;
   }): Promise<GovernanceWriteResult> {
-    if (!asWorkspaceId(input.workspaceId)) {
-      return denied(`invalid workspace id (must be UUID): ${input.workspaceId}`);
+    const anchor =
+      input.workspaceId === null
+        ? input.targetLayer === "master"
+          ? MASTER_SCOPE_ID
+          : null
+        : asWorkspaceId(input.workspaceId);
+    if (!anchor) {
+      return denied(`invalid workspace id (must be UUID): ${String(input.workspaceId)}`);
     }
     const scan = await applyScannerGate({
       content: input.proposedContent,
@@ -485,7 +500,7 @@ export class GovernanceService {
       targetLabel: `proposal:${input.targetLayer}/${input.targetFile}`,
     });
     if (!scan.allowed) return denied(scan.error ?? "blocked by content scanner", scan.findings);
-    const saved = this.buildProposal(input);
+    const saved = this.buildProposal({ ...input, workspaceId: anchor });
     if (!saved.ok) return errored(saved.error ?? "proposal save failed");
     return {
       ok: true,
@@ -628,16 +643,18 @@ export class GovernanceService {
   /**
    * forget(master)：任何模式下都仅生成待确认 proposal（AC-21）——
    * 实际删除必须经 applyProposal 的 diff＋确认流程。
+   * workspaceId=null（master-only 会话）：proposal 锚定 MASTER_SCOPE_ID。
    */
   async forgetMaster(input: {
-    readonly workspaceId: WorkspaceId;
+    readonly workspaceId: WorkspaceId | null;
     readonly fileName: MasterFileName;
     readonly newContent: string;
     readonly baseRevision: Revision;
     readonly reason: string;
   }): Promise<GovernanceWriteResult> {
-    if (!asWorkspaceId(input.workspaceId)) {
-      return denied(`invalid workspace id (must be UUID): ${input.workspaceId}`);
+    const anchor = input.workspaceId === null ? MASTER_SCOPE_ID : asWorkspaceId(input.workspaceId);
+    if (!anchor) {
+      return denied(`invalid workspace id (must be UUID): ${String(input.workspaceId)}`);
     }
     const scan = await applyScannerGate({
       content: input.newContent,
@@ -651,7 +668,7 @@ export class GovernanceService {
     });
     if (!scan.allowed) return denied(scan.error ?? "blocked by content scanner", scan.findings);
     const saved = this.buildProposal({
-      workspaceId: input.workspaceId,
+      workspaceId: anchor,
       kind: "forget-master",
       targetLayer: "master",
       targetFile: input.fileName,
@@ -765,6 +782,10 @@ export class GovernanceService {
       if (this.registry) {
         const doc = this.registry.load();
         for (const [id, entry] of Object.entries(doc.workspaces)) {
+          // 禁止根条目（历史误注册的家目录／文件系统根）resolver 已跳过失效
+          //（§7.1 规则 3）——同样不得作为 export 禁写根，否则 stale 家目录
+          // 条目会拒绝 home 下一切导出。真实 workspace 根照旧禁写。
+          if (forbiddenWorkspaceRootReason(entry.canonicalPath, this.registry.env)) continue;
           forbidden.push({ root: entry.canonicalPath, label: `workspace ${id}` });
         }
       }
