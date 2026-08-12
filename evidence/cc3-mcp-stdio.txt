@@ -1,0 +1,24 @@
+=== CC-3 MCP stdio end-to-end probe 2026-08-12 11:50:48 +08 ===
+=== independent acceptance probe: raw JSON-RPC over stdio against dist mcp-server.js ===
+=== sandbox: PATH_MEMORY_ROOT=mkdtemp; real ~/.pi and ~/.claude untouched ===
+sandbox root: /var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/cc3-mcp-e2e-ZYk3CD
+server bin  : /Users/aezi/Desktop/Pi工作区记忆系统/source/dist/src/adapters/claude-code/mcp-server.js
+PASS  initialize handshake returns serverInfo
+PASS  tools/list exposes exactly one tool
+PASS  tool name is workspace_memory
+PASS  action enum has 17 actions incl. rebind/accept
+PASS  tools/call status succeeds
+PASS  status envelope binds a workspaceId
+PASS  master write w/o token (interactive server, direct MCP) is denied
+PASS  denial reason is non-interactive fail-closed
+PASS  master overwrite w/o token is denied
+PASS  master write WITH pre-issued gate token is written
+PASS  token consumed after use (single-use)
+PASS  replay of same args w/o fresh token is denied
+PASS  master write w/o token (headless server) is denied
+PASS  denied content never landed in memory files: CC3-E2E-MASTER-NO-TOKEN
+PASS  denied content never landed in memory files: CC3-E2E-MASTER-OVERWRITE-NO-TOKEN
+PASS  denied content never landed in memory files: CC3-E2E-HEADLESS-MASTER-NO-TOKEN
+PASS  approved content is present in master MEMORY.md on disk
+RESULT: ALL CHECKS PASSED
+MCP_E2E_EXIT=0

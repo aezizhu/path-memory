@@ -23,6 +23,8 @@ import type {
   StatusSnapshot,
 } from "../../core/ports/index.js";
 import { detectHandoffChild } from "../../collaboration/handoff-child-env.js";
+import { consumeGateToken } from "./gate-token.js";
+import type { CcGateToken } from "./gate-token.js";
 
 /** 已证明存在交互 UI 的 CLAUDE_CODE_ENTRYPOINT 值（实测枚举，白名单）。 */
 const INTERACTIVE_ENTRYPOINTS: ReadonlySet<string> = new Set(["cli", "claude-desktop"]);
@@ -86,17 +88,76 @@ export class CcHostContext implements HostContextPort {
   }
 }
 
+/** 中途嵌套确认：CC 工具面无法在执行中弹出第二次权限询问（标注限制）。 */
+const MID_FLIGHT_ONLY_ACTIONS: ReadonlySet<string> = new Set([
+  "scanner-override",
+  "approve-reference-escape",
+]);
+
+/** CcConfirmation 的 gate 事实（MCP server 每 tools/call 注入）。 */
+export interface CcConfirmationFacts {
+  readonly storageRoot: string;
+  /**
+   * 本次工具调用的原始入参（token 消费的 hash 重算依据）。
+   * hook／statusline 进程没有 gate 面 → null，一切确认 fail closed。
+   */
+  readonly toolInput: Record<string, unknown> | null;
+  /** 测试注入时钟；缺省 Date.now。 */
+  readonly now?: () => number;
+}
+
 /**
- * ConfirmationPort——CC-3 桩。真实实现是 gate-token 握手（PreToolUse
- * 预确认签发单次 token，MCP 内重算输入 hash 原子消费）；落地前一切
- * 确认请求 fail closed，绝不放行高危写。
+ * ConfirmationPort——gate-token 握手（CC adapter 计划 §Confirmation）：
+ * 用户批准发生在 PreToolUse ask（执行前），governance 在执行中调 confirm；
+ * 本实现重算入参 hash 并原子消费 PreToolUse 签发的单次 token 作为批准
+ * 凭据（rename-then-read，gate-token.ts）。
+ *
+ * fail-closed 契约：
+ * - 无 gate 事实（hook／statusline 进程）／无 token／token 过期 →
+ *   denied("non-interactive")——用户删掉 PreToolUse hook 也 fail closed
+ *   （零信任 hook 存在性）；
+ * - scanner-override／approve-reference-escape 恒 denied：CC 工具面做不到
+ *   执行中的嵌套确认（与 Pi 工具面一致，仅 Pi 命令面提供；标注限制）；
+ * - 一次工具调用内的多段确认（accept 的 grant-handoff-write＋accept-handoff）
+ *   共享同一次用户批准：PreToolUse ask 的确认体已呈现全部影响，token
+ *   在本进程内消费一次后对本次调用余下的确认段保持 approved（跨进程
+ *   仍是单次使用——文件已被原子认领删除）。
  */
 export class CcConfirmation implements ConfirmationPort {
-  async confirm(_request: ConfirmationRequest): Promise<ConfirmationDecision> {
-    return {
-      outcome: "denied",
-      reason: "cc-confirmation-pending：gate-token 握手（CC-3）尚未接线，确认类操作 fail closed",
-    };
+  /** 本进程内已消费的 token（单次工具调用的多段确认共享一次批准）。 */
+  private armedToken: CcGateToken | null = null;
+
+  constructor(private readonly facts: CcConfirmationFacts | null = null) {}
+
+  async confirm(request: ConfirmationRequest): Promise<ConfirmationDecision> {
+    if (MID_FLIGHT_ONLY_ACTIONS.has(request.action)) {
+      return {
+        outcome: "denied",
+        reason:
+          `cc-mid-flight-confirmation-unsupported：CC 工具面无法在执行中就 ${request.action} ` +
+          "发起嵌套确认（仅 Pi 命令面提供此路径），fail closed",
+      };
+    }
+    if (this.facts === null || this.facts.toolInput === null) {
+      return { outcome: "denied", reason: "non-interactive" };
+    }
+    if (this.armedToken !== null) {
+      return { outcome: "approved" };
+    }
+    try {
+      const result = consumeGateToken(
+        this.facts.storageRoot,
+        this.facts.toolInput,
+        (this.facts.now ?? Date.now)(),
+      );
+      if (result.consumed) {
+        this.armedToken = result.token;
+        return { outcome: "approved" };
+      }
+    } catch {
+      // 消费异常按无 token 处理（拒绝是安全默认值）。
+    }
+    return { outcome: "denied", reason: "non-interactive" };
   }
 }
 

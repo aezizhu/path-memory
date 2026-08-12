@@ -1,0 +1,611 @@
+
+> path-memory@0.1.0 test:cc
+> npm run build && tests/run-all.sh tests/cc
+
+
+> path-memory@0.1.0 build
+> rm -rf dist && tsc -p tsconfig.build.json
+
+--- tests/cc/cc-adapter-unit.test.ts ---
+TAP version 13
+# Subtest: entry modules are side-effect free on import (sandbox iron rule)
+    # Subtest: importing every entry module executes nothing
+    ok 1 - importing every entry module executes nothing
+      ---
+      duration_ms: 145.251958
+      type: 'test'
+      ...
+    # Subtest: isDirectEntry matches only the actual process entry script
+    ok 2 - isDirectEntry matches only the actual process entry script
+      ---
+      duration_ms: 0.108208
+      type: 'test'
+      ...
+    1..2
+ok 1 - entry modules are side-effect free on import (sandbox iron rule)
+  ---
+  duration_ms: 145.684375
+  type: 'suite'
+  ...
+# Subtest: toCcHostMode matrix
+    # Subtest: handoff env wins over everything
+    ok 1 - handoff env wins over everything
+      ---
+      duration_ms: 0.116208
+      type: 'test'
+      ...
+    # Subtest: proven interactive entrypoints map to tui
+    ok 2 - proven interactive entrypoints map to tui
+      ---
+      duration_ms: 0.02375
+      type: 'test'
+      ...
+    # Subtest: headless and unknown entrypoints fail closed to print
+    ok 3 - headless and unknown entrypoints fail closed to print
+      ---
+      duration_ms: 0.059625
+      type: 'test'
+      ...
+    1..3
+ok 2 - toCcHostMode matrix
+  ---
+  duration_ms: 0.256375
+  type: 'suite'
+  ...
+# Subtest: resolveCcStorageRoot chain (CC-2 interim; CC-5 swaps in shared resolver)
+    # Subtest: PATH_MEMORY_ROOT wins over PI_CODING_AGENT_DIR
+    ok 1 - PATH_MEMORY_ROOT wins over PI_CODING_AGENT_DIR
+      ---
+      duration_ms: 0.093625
+      type: 'test'
+      ...
+    # Subtest: PI_CODING_AGENT_DIR appends workspace-memory
+    ok 2 - PI_CODING_AGENT_DIR appends workspace-memory
+      ---
+      duration_ms: 0.112708
+      type: 'test'
+      ...
+    # Subtest: default falls back to the config-guard production root
+    ok 3 - default falls back to the config-guard production root
+      ---
+      duration_ms: 0.071791
+      type: 'test'
+      ...
+    # Subtest: blank values are ignored (not treated as overrides)
+    ok 4 - blank values are ignored (not treated as overrides)
+      ---
+      duration_ms: 0.072792
+      type: 'test'
+      ...
+    1..4
+ok 3 - resolveCcStorageRoot chain (CC-2 interim; CC-5 swaps in shared resolver)
+  ---
+  duration_ms: 0.485792
+  type: 'suite'
+  ...
+# Subtest: footer format is verbatim-identical to the Pi host
+    # Subtest: renderFooterLine matches the template literal in pi-ports.ts
+    ok 1 - renderFooterLine matches the template literal in pi-ports.ts
+      ---
+      duration_ms: 0.116542
+      type: 'test'
+      ...
+    1..1
+ok 4 - footer format is verbatim-identical to the Pi host
+  ---
+  duration_ms: 0.132292
+  type: 'suite'
+  ...
+# Subtest: session-state files
+    # Subtest: snapshot round-trips with 0600 and tolerates corruption
+    ok 1 - snapshot round-trips with 0600 and tolerates corruption
+      ---
+      duration_ms: 9.824167
+      type: 'test'
+      ...
+    # Subtest: hostile session ids cannot escape the cc-sessions dir
+    ok 2 - hostile session ids cannot escape the cc-sessions dir
+      ---
+      duration_ms: 0.124542
+      type: 'test'
+      ...
+    # Subtest: lastUserPrompt round-trips per cwd
+    ok 3 - lastUserPrompt round-trips per cwd
+      ---
+      duration_ms: 7.980416
+      type: 'test'
+      ...
+    # Subtest: sweep respects TTL and the bounded delete cap
+    ok 4 - sweep respects TTL and the bounded delete cap
+      ---
+      duration_ms: 48.866833
+      type: 'test'
+      ...
+    # Subtest: sweep on a missing dir is a no-op
+    ok 5 - sweep on a missing dir is a no-op
+      ---
+      duration_ms: 0.07075
+      type: 'test'
+      ...
+    1..5
+ok 5 - session-state files
+  ---
+  duration_ms: 66.965583
+  type: 'suite'
+  ...
+# Subtest: plugin bundle consistency
+    # Subtest: plugin.json references existing bundle files
+    ok 1 - plugin.json references existing bundle files
+      ---
+      duration_ms: 0.118708
+      type: 'test'
+      ...
+    # Subtest: hooks.json wires all four hooks to real built entry points
+    ok 2 - hooks.json wires all four hooks to real built entry points
+      ---
+      duration_ms: 0.176875
+      type: 'test'
+      ...
+    # Subtest: .mcp.json points the workspace-memory server at the (stub) mcp entry
+    ok 3 - .mcp.json points the workspace-memory server at the (stub) mcp entry
+      ---
+      duration_ms: 0.059542
+      type: 'test'
+      ...
+    # Subtest: ships all 11 memory command templates (same names as the Pi command face)
+    ok 4 - ships all 11 memory command templates (same names as the Pi command face)
+      ---
+      duration_ms: 0.3
+      type: 'test'
+      ...
+    1..4
+ok 6 - plugin bundle consistency
+  ---
+  duration_ms: 0.6965
+  type: 'suite'
+  ...
+1..6
+# tests 19
+# suites 6
+# pass 19
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 759.80525
+--- tests/cc/cc-confirmation-matrix.test.ts ---
+TAP version 13
+# Subtest: CcConfirmation × 全部高危操作矩阵
+    # Subtest: 无 gate 事实（hook／statusline 进程）：恒 denied(non-interactive)
+    ok 1 - 无 gate 事实（hook／statusline 进程）：恒 denied(non-interactive)
+      ---
+      duration_ms: 0.304
+      type: 'test'
+      ...
+    # Subtest: 有 gate 事实但无 token：denied(non-interactive)（用户删 hook 也 fail closed）
+    ok 2 - 有 gate 事实但无 token：denied(non-interactive)（用户删 hook 也 fail closed）
+      ---
+      duration_ms: 0.506958
+      type: 'test'
+      ...
+    # Subtest: 有效 token：token 面动作 approved；跨进程（实例）单次使用
+    ok 3 - 有效 token：token 面动作 approved；跨进程（实例）单次使用
+      ---
+      duration_ms: 82.276041
+      type: 'test'
+      ...
+    # Subtest: 同一调用内多段确认共享一次批准（accept 的 grant＋accept 场景）
+    ok 4 - 同一调用内多段确认共享一次批准（accept 的 grant＋accept 场景）
+      ---
+      duration_ms: 8.764
+      type: 'test'
+      ...
+    # Subtest: scanner-override／approve-reference-escape：有 token 也 denied 且不消费
+    ok 5 - scanner-override／approve-reference-escape：有 token 也 denied 且不消费
+      ---
+      duration_ms: 8.118666
+      type: 'test'
+      ...
+    # Subtest: 输入失配（篡改参数）：token 不匹配 → denied
+    ok 6 - 输入失配（篡改参数）：token 不匹配 → denied
+      ---
+      duration_ms: 7.908334
+      type: 'test'
+      ...
+    # Subtest: 过期 token：denied(non-interactive)
+    ok 7 - 过期 token：denied(non-interactive)
+      ---
+      duration_ms: 7.865833
+      type: 'test'
+      ...
+    1..7
+ok 1 - CcConfirmation × 全部高危操作矩阵
+  ---
+  duration_ms: 116.134791
+  type: 'suite'
+  ...
+1..1
+# tests 7
+# suites 1
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 172.110041
+--- tests/cc/gate-token.test.ts ---
+TAP version 13
+# Subtest: canonicalJson
+    # Subtest: is key-order independent and array-order preserving
+    ok 1 - is key-order independent and array-order preserving
+      ---
+      duration_ms: 0.331709
+      type: 'test'
+      ...
+    # Subtest: folds undefined like JSON.stringify (dropped keys, null in arrays)
+    ok 2 - folds undefined like JSON.stringify (dropped keys, null in arrays)
+      ---
+      duration_ms: 0.078084
+      type: 'test'
+      ...
+    # Subtest: hash differs across sessions and inputs
+    ok 3 - hash differs across sessions and inputs
+      ---
+      duration_ms: 0.277042
+      type: 'test'
+      ...
+    1..3
+ok 1 - canonicalJson
+  ---
+  duration_ms: 0.971666
+  type: 'suite'
+  ...
+# Subtest: issue + consume
+    # Subtest: issues a 0600 token at the canonical path and consumes it exactly once
+    ok 1 - issues a 0600 token at the canonical path and consumes it exactly once
+      ---
+      duration_ms: 10.971125
+      type: 'test'
+      ...
+    # Subtest: does not consume tokens for a different input (hash recheck)
+    ok 2 - does not consume tokens for a different input (hash recheck)
+      ---
+      duration_ms: 8.355042
+      type: 'test'
+      ...
+    # Subtest: rejects and removes expired tokens
+    ok 3 - rejects and removes expired tokens
+      ---
+      duration_ms: 7.7845
+      type: 'test'
+      ...
+    # Subtest: missing gates dir is a clean no-token
+    ok 4 - missing gates dir is a clean no-token
+      ---
+      duration_ms: 0.185541
+      type: 'test'
+      ...
+    1..4
+ok 2 - issue + consume
+  ---
+  duration_ms: 27.91775
+  type: 'suite'
+  ...
+# Subtest: sweep
+    # Subtest: removes expired and corrupt entries within the bounded cap
+    ok 1 - removes expired and corrupt entries within the bounded cap
+      ---
+      duration_ms: 25.567292
+      type: 'test'
+      ...
+    # Subtest: sweep on a missing dir is a no-op
+    ok 2 - sweep on a missing dir is a no-op
+      ---
+      duration_ms: 0.166125
+      type: 'test'
+      ...
+    1..2
+ok 3 - sweep
+  ---
+  duration_ms: 25.876
+  type: 'suite'
+  ...
+# Subtest: atomic concurrent consumption (rename-then-read)
+    # Subtest: exactly one of N concurrent processes wins the claim
+    ok 1 - exactly one of N concurrent processes wins the claim
+      ---
+      duration_ms: 36.503833
+      type: 'test'
+      ...
+    1..1
+ok 4 - atomic concurrent consumption (rename-then-read)
+  ---
+  duration_ms: 36.676375
+  type: 'suite'
+  ...
+1..4
+# tests 10
+# suites 4
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 143.68875
+--- tests/cc/mcp-server.test.ts ---
+TAP version 13
+# Subtest: CC MCP server (dist binary, stdio JSON-RPC)
+    # Subtest: tools/list exposes the single 17-action tool with the fused description
+    ok 1 - tools/list exposes the single 17-action tool with the fused description
+      ---
+      duration_ms: 1.195541
+      type: 'test'
+      ...
+    # Subtest: status succeeds and registers the workspace (full runtime per call)
+    ok 2 - status succeeds and registers the workspace (full runtime per call)
+      ---
+      duration_ms: 31.397167
+      type: 'test'
+      ...
+    # Subtest: initialize + explicit workspace append write lands (lastUserPrompt via cwd-hash file)
+    ok 3 - initialize + explicit workspace append write lands (lastUserPrompt via cwd-hash file)
+      ---
+      duration_ms: 101.872583
+      type: 'test'
+      ...
+    # Subtest: master write without a gate token fails closed (denied non-interactive)
+    ok 4 - master write without a gate token fails closed (denied non-interactive)
+      ---
+      duration_ms: 27.747417
+      type: 'test'
+      ...
+    # Subtest: master write with a pre-issued gate token is approved; the token is single-use
+    ok 5 - master write with a pre-issued gate token is approved; the token is single-use
+      ---
+      duration_ms: 84.016792
+      type: 'test'
+      ...
+    # Subtest: agents works without the CC-4 executor (collab wiring intact)
+    ok 6 - agents works without the CC-4 executor (collab wiring intact)
+      ---
+      duration_ms: 18.003416
+      type: 'test'
+      ...
+    # Subtest: schema violations come back as invalid-params envelopes (isError)
+    ok 7 - schema violations come back as invalid-params envelopes (isError)
+      ---
+      duration_ms: 2.81125
+      type: 'test'
+      ...
+    # Subtest: propose is available in every mode (interactive tui and headless print)
+    ok 8 - propose is available in every mode (interactive tui and headless print)
+      ---
+      duration_ms: 260.407459
+      type: 'test'
+      ...
+    1..8
+ok 1 - CC MCP server (dist binary, stdio JSON-RPC)
+  ---
+  duration_ms: 712.318084
+  type: 'suite'
+  ...
+1..1
+# tests 8
+# suites 1
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 836.998
+--- tests/cc/pre-tool-use-gate.test.ts ---
+TAP version 13
+# Subtest: CC PreToolUse high-risk gate (dist binary)
+    # Subtest: non-target tools and non-candidate actions pass through with no decision
+    ok 1 - non-target tools and non-candidate actions pass through with no decision
+      ---
+      duration_ms: 662.948583
+      type: 'test'
+      ...
+    # Subtest: model-autonomous master write is proposal-only: not gated
+    ok 2 - model-autonomous master write is proposal-only: not gated
+      ---
+      duration_ms: 81.40025
+      type: 'test'
+      ...
+    # Subtest: interactive: every high-risk action gets ask + verbatim confirmation body + 0600 token
+    ok 3 - interactive: every high-risk action gets ask + verbatim confirmation body + 0600 token
+      ---
+      duration_ms: 726.755958
+      type: 'test'
+      ...
+    # Subtest: interactive: write-master ask body carries the governance-identical diff
+    ok 4 - interactive: write-master ask body carries the governance-identical diff
+      ---
+      duration_ms: 91.008958
+      type: 'test'
+      ...
+    # Subtest: non-interactive (headless print): every high-risk action is denied without a token
+    ok 5 - non-interactive (headless print): every high-risk action is denied without a token
+      ---
+      duration_ms: 638.497541
+      type: 'test'
+      ...
+    # Subtest: handoff-child: high-risk workspace_memory actions are denied without a token
+    ok 6 - handoff-child: high-risk workspace_memory actions are denied without a token
+      ---
+      duration_ms: 78.968375
+      type: 'test'
+      ...
+    # Subtest: handoff-child: non-workspace_memory tools hit the CC-4 skeleton (no decision yet)
+    ok 7 - handoff-child: non-workspace_memory tools hit the CC-4 skeleton (no decision yet)
+      ---
+      duration_ms: 70.986375
+      type: 'test'
+      ...
+    # Subtest: export into a registered workspace root is denied up-front (path-guard verbatim)
+    ok 8 - export into a registered workspace root is denied up-front (path-guard verbatim)
+      ---
+      duration_ms: 79.468584
+      type: 'test'
+      ...
+    1..8
+ok 1 - CC PreToolUse high-risk gate (dist binary)
+  ---
+  duration_ms: 2707.29075
+  type: 'suite'
+  ...
+1..1
+# tests 8
+# suites 1
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2774.973541
+--- tests/cc/session-end-hook.test.ts ---
+TAP version 13
+# Subtest: CC SessionEnd hook (dist binary)
+    # Subtest: removes this session's snapshot and its own lastUserPrompt; sweeps expired files
+    ok 1 - removes this session's snapshot and its own lastUserPrompt; sweeps expired files
+      ---
+      duration_ms: 154.50975
+      type: 'test'
+      ...
+    # Subtest: does not delete another session's lastUserPrompt for the same cwd
+    ok 2 - does not delete another session's lastUserPrompt for the same cwd
+      ---
+      duration_ms: 43.931542
+      type: 'test'
+      ...
+    # Subtest: exits 0 on empty storage (nothing to dispose)
+    ok 3 - exits 0 on empty storage (nothing to dispose)
+      ---
+      duration_ms: 33.198542
+      type: 'test'
+      ...
+    1..3
+ok 1 - CC SessionEnd hook (dist binary)
+  ---
+  duration_ms: 232.166958
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 284.409166
+--- tests/cc/session-start-hook.test.ts ---
+TAP version 13
+# Subtest: CC SessionStart hook (dist binary)
+    # Subtest: registers the workspace, injects core overlay, persists a 0600 snapshot
+    ok 1 - registers the workspace, injects core overlay, persists a 0600 snapshot
+      ---
+      duration_ms: 133.533333
+      type: 'test'
+      ...
+    # Subtest: surfaces degraded state via systemMessage (corrupt config.json)
+    ok 2 - surfaces degraded state via systemMessage (corrupt config.json)
+      ---
+      duration_ms: 113.359375
+      type: 'test'
+      ...
+    # Subtest: handoff child: binding mismatch fails closed (audit + marker + continue:false + exit 2)
+    ok 3 - handoff child: binding mismatch fails closed (audit + marker + continue:false + exit 2)
+      ---
+      duration_ms: 107.321667
+      type: 'test'
+      ...
+    # Subtest: handoff child: matching binding injects the task packet
+    ok 4 - handoff child: matching binding injects the task packet
+      ---
+      duration_ms: 180.975708
+      type: 'test'
+      ...
+    1..4
+ok 1 - CC SessionStart hook (dist binary)
+  ---
+  duration_ms: 535.7215
+  type: 'suite'
+  ...
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 598.93125
+--- tests/cc/statusline.test.ts ---
+TAP version 13
+# Subtest: CC statusline (dist binary)
+    # Subtest: renders the Pi footer format verbatim for a registered healthy workspace
+    ok 1 - renders the Pi footer format verbatim for a registered healthy workspace
+      ---
+      duration_ms: 154.585125
+      type: 'test'
+      ...
+    # Subtest: renders a well-formed unavailable line on empty storage and writes nothing (read-only)
+    ok 2 - renders a well-formed unavailable line on empty storage and writes nothing (read-only)
+      ---
+      duration_ms: 34.358792
+      type: 'test'
+      ...
+    # Subtest: tolerates empty stdin with a well-formed line
+    ok 3 - tolerates empty stdin with a well-formed line
+      ---
+      duration_ms: 34.090875
+      type: 'test'
+      ...
+    1..3
+ok 1 - CC statusline (dist binary)
+  ---
+  duration_ms: 223.513166
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 284.851375
+--- tests/cc/user-prompt-submit-hook.test.ts ---
+TAP version 13
+# Subtest: CC UserPromptSubmit hook (dist binary)
+    # Subtest: round 1 no core, master bump refreshes with supersede note, then byte-stable again
+    ok 1 - round 1 no core, master bump refreshes with supersede note, then byte-stable again
+      ---
+      duration_ms: 301.272625
+      type: 'test'
+      ...
+    # Subtest: missing snapshot (session without SessionStart) fail-safes to a full core injection
+    ok 2 - missing snapshot (session without SessionStart) fail-safes to a full core injection
+      ---
+      duration_ms: 166.852125
+      type: 'test'
+      ...
+    1..2
+ok 1 - CC UserPromptSubmit hook (dist binary)
+  ---
+  duration_ms: 468.558208
+  type: 'suite'
+  ...
+1..1
+# tests 2
+# suites 1
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 537.419167
+All 9 test files passed (tests/cc)

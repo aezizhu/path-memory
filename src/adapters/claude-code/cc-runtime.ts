@@ -52,6 +52,12 @@ export interface CcRuntimeSpec {
   readonly permissionMode?: string | null;
   /** 缺省 "full"（SessionStart 语义）；statusline／PreToolUse 传 "read-only"。 */
   readonly access?: RuntimeAccess;
+  /**
+   * gate-token 握手的工具入参（CC-3）：MCP server 每 tools/call 传原始
+   * arguments，CcConfirmation 据此重算 hash 消费 PreToolUse 签发的 token。
+   * hooks／statusline 缺省 null——确认面恒 fail closed。
+   */
+  readonly gateToolInput?: Record<string, unknown> | null;
   readonly env?: NodeJS.ProcessEnv;
   readonly clock?: () => number;
 }
@@ -79,7 +85,11 @@ export function buildCcRuntime(spec: CcRuntimeSpec): CcRuntimeBuild {
     env,
   });
   const status = new CcStatus();
-  const confirmation = new CcConfirmation();
+  const confirmation = new CcConfirmation({
+    storageRoot: rootDecision.storageRoot,
+    toolInput: spec.gateToolInput ?? null,
+    ...(spec.clock ? { now: spec.clock } : {}),
+  });
   const runtime = WorkspaceMemoryRuntime.create({
     storageRoot: rootDecision.storageRoot,
     cwd: spec.cwd,
