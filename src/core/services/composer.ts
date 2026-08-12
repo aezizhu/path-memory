@@ -54,8 +54,8 @@ export interface ComposeInput {
    * 首跑引导需求（非阻塞，FR-03／§6.6.1）。master＝主记忆用户资料从未
    * 设置；workspace＝当前工作区尚未定义用途（publicRole 为空）。判定由
    * onboarding.ts 的 detectOnboardingNeed 提供。任一为真时，在稳定核心
-   * 前缀注入一段一次性引导 segment，指导 Agent 主动招呼用户并采集初始
-   * 记忆；用户直接给任务时不得因此阻塞；条件消失后零注入。
+   * 前缀注入一段一次性引导 segment（非抢先：先执行用户任务，仅当本回合
+   * 无其他请求时于回复末尾顺带一提，绝不开场）；条件消失后零注入。
    */
   readonly onboarding?: OnboardingNeed;
 }
