@@ -1,0 +1,78 @@
+
+> path-memory@0.2.0 test:concurrency
+> tests/run-all.sh tests/concurrency
+
+--- tests/concurrency/handoff-concurrency.test.ts ---
+TAP version 13
+# Subtest: handoff 并发（真实多进程）
+    # Subtest: 8 进程并发创建不同任务：store 完整、8 个 envelope 全部可读
+    ok 1 - 8 进程并发创建不同任务：store 完整、8 个 envelope 全部可读
+      ---
+      duration_ms: 209.912125
+      type: 'test'
+      ...
+    # Subtest: 6 进程并发创建同一任务：idempotency 去重收敛为单一 envelope
+    ok 2 - 6 进程并发创建同一任务：idempotency 去重收敛为单一 envelope
+      ---
+      duration_ms: 116.773959
+      type: 'test'
+      ...
+    # Subtest: 4 进程竞争同一 accepted→running：恰好一个成功，store 未损坏
+    ok 3 - 4 进程竞争同一 accepted→running：恰好一个成功，store 未损坏
+      ---
+      duration_ms: 114.853
+      type: 'test'
+      ...
+    # Subtest: sweep 索引修复持 per-handoff 锁：与 in-flight transition 互斥，不复制/覆盖 envelope（回归）
+    ok 4 - sweep 索引修复持 per-handoff 锁：与 in-flight transition 互斥，不复制/覆盖 envelope（回归）
+      ---
+      duration_ms: 326.518875
+      type: 'test'
+      ...
+    # Subtest: 执行中 SIGKILL 来源进程：sweep 回收孤儿为 failed(orphaned)（§9.3）
+    ok 5 - 执行中 SIGKILL 来源进程：sweep 回收孤儿为 failed(orphaned)（§9.3）
+      ---
+      duration_ms: 1658.901
+      type: 'test'
+      ...
+    1..5
+ok 1 - handoff 并发（真实多进程）
+  ---
+  duration_ms: 2427.994
+  type: 'suite'
+  ...
+1..1
+# tests 5
+# suites 1
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2499.23475
+--- tests/concurrency/registry-concurrent-register.test.ts ---
+TAP version 13
+# Subtest: registry 并发注册（10 进程）
+    # Subtest: 同一新路径并发注册收敛为单一 UUID，revision 无 lost update
+    ok 1 - 同一新路径并发注册收敛为单一 UUID，revision 无 lost update
+      ---
+      duration_ms: 326.344833
+      type: 'test'
+      ...
+    1..1
+ok 1 - registry 并发注册（10 进程）
+  ---
+  duration_ms: 326.764333
+  type: 'suite'
+  ...
+1..1
+# tests 1
+# suites 1
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 387.276292
+All 2 test files passed (tests/concurrency)
+concurrency exit=0

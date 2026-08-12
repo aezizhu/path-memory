@@ -1,0 +1,13 @@
+{
+  "name": "path-memory",
+  "owner": {
+    "name": "aezizhu"
+  },
+  "plugins": [
+    {
+      "name": "path-memory",
+      "source": "./",
+      "description": "Cross-host workspace memory: the same directory is the same agent with the same memory, whether entered from Pi or Claude Code."
+    }
+  ]
+}

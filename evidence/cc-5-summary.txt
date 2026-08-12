@@ -1,0 +1,54 @@
+CC-5 verification summary (2026-08-12 12:35 +08, Asia/Singapore)
+
+All verdicts from command exit codes (see per-file evidence cc-5-*.txt).
+
+npm run check (tsc --noEmit): exit 0
+npm test               -> All 30 test files passed (tests/unit)      [+ shared-storage-root.test.ts]
+npm run test:cc        -> All 12 test files passed (tests/cc)        [+ shared-store-e2e.test.ts]
+npm run test:integration -> All 5 test files passed (tests/integration)
+npm run test:concurrency -> All 2 test files passed (tests/concurrency)
+npm run test:security  -> All 5 test files passed (tests/security)
+npm run test:migration -> All 4 test files passed (tests/migration)
+npm run test:e2e       -> All 3 test files passed (tests/e2e)        [real pi binary scenarios re-green after Pi resolver delegation]
+
+CC-5 deliverables:
+1. src/adapters/shared/storage-root.ts — resolveSharedStorageRoot(env, probe):
+   PATH_MEMORY_ROOT -> PI_CODING_AGENT_DIR/workspace-memory -> existing Pi store
+   (registry/workspaces.json probe) -> ~/.path-memory; all through
+   config-guard.resolveStorageRoot; decision branch returned for doctor.
+   Unit tests: four branches, priority, sandbox pin (branches 1/2 provably never
+   probe the filesystem), tilde expansion parity with Pi getAgentDir, blank-value
+   hygiene, absolute-path normalization.
+2. cc-runtime resolveCcStorageRoot = shared resolver delegation (source labels now
+   PATH_MEMORY_ROOT | PI_CODING_AGENT_DIR | existing-pi-store | path-memory-default).
+   Pi resolvePiStorageRoot delegates to the shared resolver with user-settings
+   override kept as highest priority. Full Pi regression green (unit/integration/
+   e2e incl. real-pi §9.5 scenarios).
+3. doctor-report: DoctorHostInfo.storageSource; report prints
+   "storage 决策分支：<branch>"; wired on both hosts (Pi doctor shim + Pi tool
+   deps getter; CC MCP hostInfo). EXTENSION_VERSION 0.1.0 -> 0.2.0.
+4. Shared-store E2E (tests/cc/shared-store-e2e.test.ts): one tmp store; Pi
+   fake-harness (shared runtime + fake ports) initialize+write; real dist MCP
+   server status/read/doctor -> SAME workspace UUID, SAME agent name, same bytes;
+   both hosts' doctor reports agree on UUID + storage root + decision branch;
+   A/B isolation re-run against buildCcRuntime (two dirs = two UUIDs, B never
+   sees A's private fact); CC-side governed write lands on the same agent.
+5. README: Claude Code section (plugin install incl. verified
+   `claude plugin marketplace add` + `claude plugin install path-memory@path-memory`
+   flow in a sandboxed CLAUDE_CONFIG_DIR; statusline one-line wiring; one-store-
+   two-hosts resolution explainer), roadmap CC checked, architecture tree updated,
+   storage-location text updated for the neutral default. plugin.json +
+   package.json 0.2.0. Added .claude-plugin/marketplace.json (required for the
+   persistent install flow; verified working).
+6. Live smoke tests/cc/live-smoke.sh (WSM_CC_LIVE=1 opt-in): temp
+   CLAUDE_CONFIG_DIR + temp project + temp PATH_MEMORY_ROOT; --settings wires
+   the SessionStart hook, --mcp-config + --strict-mcp-config wire the dist MCP
+   server; auth preflight (ANTHROPIC_API_KEY -> keychain-seeded temp credential
+   copy, wiped on exit -> credentials-file copy -> honest SKIP).
+   RAN LIVE on this machine (claude 2.1.228): RESULT PASSED —
+   PASS[1] exit 0; PASS[2] output contains workspaceId (tool really invoked);
+   PASS[3] sandbox central store created (registry/workspaces.json);
+   PASS[4] SessionStart hook ran (runtime/cc-sessions populated).
+   Evidence: evidence/cc-live-smoke.txt.
+
+Not committed (per CC-5 instructions; commit/push happens in CC-6).

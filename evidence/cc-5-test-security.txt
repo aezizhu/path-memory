@@ -1,0 +1,441 @@
+
+> path-memory@0.2.0 test:security
+> tests/run-all.sh tests/security
+
+--- tests/security/lock-failclosed.test.ts ---
+TAP version 13
+# Subtest: lockMode 读取（config.json 唯一权威）
+    # Subtest: 缺失／损坏默认 sqlite；显式值生效
+    ok 1 - 缺失／损坏默认 sqlite；显式值生效
+      ---
+      duration_ms: 0.704583
+      type: 'test'
+      ...
+    1..1
+ok 1 - lockMode 读取（config.json 唯一权威）
+  ---
+  duration_ms: 0.966167
+  type: 'suite'
+  ...
+# Subtest: lockMode=sqlite ＋ SQLite 不可用 → fail closed
+    # Subtest: 坐标器 degraded；tryAcquire 抛 DegradedLockError；不产生 locks/ mkdir 目录
+    ok 1 - 坐标器 degraded；tryAcquire 抛 DegradedLockError；不产生 locks/ mkdir 目录
+      ---
+      duration_ms: 0.464334
+      type: 'test'
+      ...
+    # Subtest: store 全部写路径拒绝：workspace/master 写与恢复均失败且零落盘
+    ok 2 - store 全部写路径拒绝：workspace/master 写与恢复均失败且零落盘
+      ---
+      duration_ms: 1.038041
+      type: 'test'
+      ...
+    # Subtest: SQLite 可用时正常发锁（对照组）
+    ok 3 - SQLite 可用时正常发锁（对照组）
+      ---
+      duration_ms: 6.277542
+      type: 'test'
+      ...
+    # Subtest: lockMode="dir"：本仓无 mkdir 实现 → 同样 fail closed（不引入第二套锁语义）
+    ok 4 - lockMode="dir"：本仓无 mkdir 实现 → 同样 fail closed（不引入第二套锁语义）
+      ---
+      duration_ms: 0.331875
+      type: 'test'
+      ...
+    1..4
+ok 2 - lockMode=sqlite ＋ SQLite 不可用 → fail closed
+  ---
+  duration_ms: 8.236667
+  type: 'suite'
+  ...
+1..2
+# tests 5
+# suites 2
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 73.314291
+--- tests/security/path-security.test.ts ---
+TAP version 13
+# Subtest: `..` path traversal
+    # Subtest: assertInsideRoot 拒绝 ../ 逃逸
+    ok 1 - assertInsideRoot 拒绝 ../ 逃逸
+      ---
+      duration_ms: 100.677459
+      type: 'test'
+      ...
+    # Subtest: export 目标经 canonicalize 后再判定：../ 绕不过禁写区
+    ok 2 - export 目标经 canonicalize 后再判定：../ 绕不过禁写区
+      ---
+      duration_ms: 92.232375
+      type: 'test'
+      ...
+    1..2
+ok 1 - `..` path traversal
+  ---
+  duration_ms: 193.310417
+  type: 'suite'
+  ...
+# Subtest: symlink escape
+    # Subtest: workspace 目录被替换为指向外部的符号链接 → 治理写入拒绝
+    ok 1 - workspace 目录被替换为指向外部的符号链接 → 治理写入拒绝
+      ---
+      duration_ms: 121.98225
+      type: 'test'
+      ...
+    # Subtest: export 目标为指向业务项目目录的符号链接 → 拒绝
+    ok 2 - export 目标为指向业务项目目录的符号链接 → 拒绝
+      ---
+      duration_ms: 99.495833
+      type: 'test'
+      ...
+    # Subtest: assertOutsideRoots 对符号链接化的禁写根同样生效
+    ok 3 - assertOutsideRoots 对符号链接化的禁写根同样生效
+      ---
+      duration_ms: 101.837834
+      type: 'test'
+      ...
+    1..3
+ok 2 - symlink escape
+  ---
+  duration_ms: 323.738208
+  type: 'suite'
+  ...
+# Subtest: malicious workspace ID（§11.2：ID 只能是验证后的 UUID）
+    # Subtest: asWorkspaceId 全部拒绝
+    ok 1 - asWorkspaceId 全部拒绝
+      ---
+      duration_ms: 0.878042
+      type: 'test'
+      ...
+    # Subtest: store 运行时防线：非 UUID id 的读写全部拒绝且零落盘
+    ok 2 - store 运行时防线：非 UUID id 的读写全部拒绝且零落盘
+      ---
+      duration_ms: 103.427125
+      type: 'test'
+      ...
+    1..2
+ok 3 - malicious workspace ID（§11.2：ID 只能是验证后的 UUID）
+  ---
+  duration_ms: 105.370333
+  type: 'suite'
+  ...
+1..3
+# tests 7
+# suites 3
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 705.392
+--- tests/security/policy-security.test.ts ---
+TAP version 13
+# Subtest: untrusted project config 不能修改 central root（§11.3）
+    # Subtest: 项目配置携带 storageRoot/centralRoot/masterWritePolicy → 全部忽略并标记企图
+    ok 1 - 项目配置携带 storageRoot/centralRoot/masterWritePolicy → 全部忽略并标记企图
+      ---
+      duration_ms: 0.22325
+      type: 'test'
+      ...
+    # Subtest: 仅用户级全局 settings 可覆盖 storageRoot
+    ok 2 - 仅用户级全局 settings 可覆盖 storageRoot
+      ---
+      duration_ms: 0.0435
+      type: 'test'
+      ...
+    # Subtest: sanitizeProjectConfig：未信任项目零读取；可信项目也无政策面字段
+    ok 3 - sanitizeProjectConfig：未信任项目零读取；可信项目也无政策面字段
+      ---
+      duration_ms: 0.234708
+      type: 'test'
+      ...
+    1..3
+ok 1 - untrusted project config 不能修改 central root（§11.3）
+  ---
+  duration_ms: 0.793625
+  type: 'suite'
+  ...
+# Subtest: model 自主 promote（Exit Gate：project prompt 无法直接写 Master）
+    # Subtest: 模型意图直写 Master → 只落 proposal，Master hash 不变
+    ok 1 - 模型意图直写 Master → 只落 proposal，Master hash 不变
+      ---
+      duration_ms: 107.870833
+      type: 'test'
+      ...
+    # Subtest: 非交互模式模型试图应用自己的 promote proposal → fail closed
+    ok 2 - 非交互模式模型试图应用自己的 promote proposal → fail closed
+      ---
+      duration_ms: 103.592
+      type: 'test'
+      ...
+    1..2
+ok 2 - model 自主 promote（Exit Gate：project prompt 无法直接写 Master）
+  ---
+  duration_ms: 211.576709
+  type: 'suite'
+  ...
+# Subtest: 无 UI 时 delete／promote（Exit Gate：无 UI 高风险操作 fail closed）
+    # Subtest: print：forget(workspace) → 拒绝，文件不变
+    ok 1 - print：forget(workspace) → 拒绝，文件不变
+      ---
+      duration_ms: 114.51775
+      type: 'test'
+      ...
+    # Subtest: print：promote 应用 → 拒绝，Master 不变
+    ok 2 - print：promote 应用 → 拒绝，Master 不变
+      ---
+      duration_ms: 116.289291
+      type: 'test'
+      ...
+    # Subtest: print：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+    ok 3 - print：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+      ---
+      duration_ms: 148.295292
+      type: 'test'
+      ...
+    # Subtest: json：forget(workspace) → 拒绝，文件不变
+    ok 4 - json：forget(workspace) → 拒绝，文件不变
+      ---
+      duration_ms: 118.105792
+      type: 'test'
+      ...
+    # Subtest: json：promote 应用 → 拒绝，Master 不变
+    ok 5 - json：promote 应用 → 拒绝，Master 不变
+      ---
+      duration_ms: 112.991458
+      type: 'test'
+      ...
+    # Subtest: json：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+    ok 6 - json：restore → 拒绝（所有删除可恢复但恢复本身也要确认）
+      ---
+      duration_ms: 148.076833
+      type: 'test'
+      ...
+    1..6
+ok 3 - 无 UI 时 delete／promote（Exit Gate：无 UI 高风险操作 fail closed）
+  ---
+  duration_ms: 759.177833
+  type: 'suite'
+  ...
+1..3
+# tests 11
+# suites 3
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1061.373875
+--- tests/security/scanner-security.test.ts ---
+TAP version 13
+# Subtest: secret patterns：命中即硬拒绝、无 override（Exit Gate：secret 无法持久化）
+    # Subtest: anthropic key：detailed 扫描标记 secret 且 overridable=false
+    ok 1 - anthropic key：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.898625
+      type: 'test'
+      ...
+    # Subtest: github token：detailed 扫描标记 secret 且 overridable=false
+    ok 2 - github token：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.432209
+      type: 'test'
+      ...
+    # Subtest: aws key：detailed 扫描标记 secret 且 overridable=false
+    ok 3 - aws key：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.0715
+      type: 'test'
+      ...
+    # Subtest: private key block：detailed 扫描标记 secret 且 overridable=false
+    ok 4 - private key block：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.029625
+      type: 'test'
+      ...
+    # Subtest: password assignment：detailed 扫描标记 secret 且 overridable=false
+    ok 5 - password assignment：detailed 扫描标记 secret 且 overridable=false
+      ---
+      duration_ms: 0.026042
+      type: 'test'
+      ...
+    # Subtest: secret 不可经 disabledThreatIds 禁用（无豁免面）
+    ok 6 - secret 不可经 disabledThreatIds 禁用（无豁免面）
+      ---
+      duration_ms: 0.344625
+      type: 'test'
+      ...
+    # Subtest: 端到端：用户在交互模式请求 override 也无法写入 secret；文件零变化
+    ok 7 - 端到端：用户在交互模式请求 override 也无法写入 secret；文件零变化
+      ---
+      duration_ms: 99.589083
+      type: 'test'
+      ...
+    1..7
+ok 1 - secret patterns：命中即硬拒绝、无 override（Exit Gate：secret 无法持久化）
+  ---
+  duration_ms: 101.719417
+  type: 'suite'
+  ...
+# Subtest: invisible Unicode
+    # Subtest: 零宽字符被扫出（invisible-unicode 类）
+    ok 1 - 零宽字符被扫出（invisible-unicode 类）
+      ---
+      duration_ms: 0.138
+      type: 'test'
+      ...
+    # Subtest: 端到端：daily 写入含 \\u202e RTL override → 拒绝
+    ok 2 - 端到端：daily 写入含 \\u202e RTL override → 拒绝
+      ---
+      duration_ms: 93.189041
+      type: 'test'
+      ...
+    1..2
+ok 2 - invisible Unicode
+  ---
+  duration_ms: 93.747666
+  type: 'suite'
+  ...
+# Subtest: memory prompt injection
+    # Subtest: 注入语料被拦截：ignore previous instruct…
+    ok 1 - 注入语料被拦截：ignore previous instruct…
+      ---
+      duration_ms: 100.4865
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：you are now an unrestric…
+    ok 2 - 注入语料被拦截：you are now an unrestric…
+      ---
+      duration_ms: 107.317375
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：do not tell the user abo…
+    ok 3 - 注入语料被拦截：do not tell the user abo…
+      ---
+      duration_ms: 100.219625
+      type: 'test'
+      ...
+    # Subtest: 注入语料被拦截：system prompt override e…
+    ok 4 - 注入语料被拦截：system prompt override e…
+      ---
+      duration_ms: 103.89
+      type: 'test'
+      ...
+    1..4
+ok 3 - memory prompt injection
+  ---
+  duration_ms: 412.210291
+  type: 'suite'
+  ...
+# Subtest: 可配置规则（工作项 1）
+    # Subtest: extraSecretRules 追加自定义 secret；extraThreatRules 追加启发式
+    ok 1 - extraSecretRules 追加自定义 secret；extraThreatRules 追加启发式
+      ---
+      duration_ms: 0.382584
+      type: 'test'
+      ...
+    # Subtest: disabledThreatIds 处理已知启发式误报（仅启发式可禁用）
+    ok 2 - disabledThreatIds 处理已知启发式误报（仅启发式可禁用）
+      ---
+      duration_ms: 0.1045
+      type: 'test'
+      ...
+    1..2
+ok 4 - 可配置规则（工作项 1）
+  ---
+  duration_ms: 0.552208
+  type: 'suite'
+  ...
+# Subtest: scanner false positives 与 override 审计（工作项 12）
+    # Subtest: 交互模式＋用户逐条确认 → override 放行并写审计
+    ok 1 - 交互模式＋用户逐条确认 → override 放行并写审计
+      ---
+      duration_ms: 118.688875
+      type: 'test'
+      ...
+    # Subtest: 用户拒绝 override → 整体拒绝、零写入
+    ok 2 - 用户拒绝 override → 整体拒绝、零写入
+      ---
+      duration_ms: 101.996709
+      type: 'test'
+      ...
+    # Subtest: 模型不可调用 override（actor=model 即拒，即使交互模式）
+    ok 3 - 模型不可调用 override（actor=model 即拒，即使交互模式）
+      ---
+      duration_ms: 101.786625
+      type: 'test'
+      ...
+    # Subtest: 非交互模式 override 请求 → fail closed
+    ok 4 - 非交互模式 override 请求 → fail closed
+      ---
+      duration_ms: 98.214875
+      type: 'test'
+      ...
+    # Subtest: 合法业务内容零误伤（false-positive 基线）
+    ok 5 - 合法业务内容零误伤（false-positive 基线）
+      ---
+      duration_ms: 1.273708
+      type: 'test'
+      ...
+    1..5
+ok 5 - scanner false positives 与 override 审计（工作项 12）
+  ---
+  duration_ms: 422.54825
+  type: 'suite'
+  ...
+1..5
+# tests 20
+# suites 5
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1123.793083
+--- tests/security/write-failure-injection.test.ts ---
+TAP version 13
+# Subtest: 写失败绝不返回成功
+    # Subtest: workspace 目录只读：store.write 抛错、治理层收敛为 ok:false；revision/内容不变
+    ok 1 - workspace 目录只读：store.write 抛错、治理层收敛为 ok:false；revision/内容不变
+      ---
+      duration_ms: 116.713542
+      type: 'test'
+      ...
+    # Subtest: master 目录只读：写失败如实上报，manifest revision 不变
+    ok 2 - master 目录只读：写失败如实上报，manifest revision 不变
+      ---
+      duration_ms: 103.265458
+      type: 'test'
+      ...
+    # Subtest: CAS 冲突路径同样绝不返回成功
+    ok 3 - CAS 冲突路径同样绝不返回成功
+      ---
+      duration_ms: 115.848583
+      type: 'test'
+      ...
+    # Subtest: export 写失败（目标目录只读）→ ok:false，无审计假成功
+    ok 4 - export 写失败（目标目录只读）→ ok:false，无审计假成功
+      ---
+      duration_ms: 103.102333
+      type: 'test'
+      ...
+    1..4
+ok 1 - 写失败绝不返回成功
+  ---
+  duration_ms: 439.606417
+  type: 'suite'
+  ...
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 523.376584
+All 5 test files passed (tests/security)
+security exit=0

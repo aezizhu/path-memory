@@ -17,12 +17,17 @@ import { centralConfigPath } from "./central-config.js";
 
 /** 扩展名与版本（与 package.json 同步；不 import 入口模块以避免环依赖）。 */
 export const EXTENSION_NAME = "path-memory";
-export const EXTENSION_VERSION = "0.1.0";
+export const EXTENSION_VERSION = "0.2.0";
 
 /** 宿主标识（版本段展示；Pi＝{"Pi", PI_VERSION}，CC＝{"Claude Code", …}）。 */
 export interface DoctorHostInfo {
   readonly hostName: string;
   readonly hostVersion: string;
+  /**
+   * 中央存储根决策分支（CC-5 共享 resolver；shared/storage-root.ts 四分支
+   * ＋Pi 独有 "user-settings"）。双宿主 doctor 都报告，缺省 "unknown"。
+   */
+  readonly storageSource?: string;
 }
 
 function tail(value: string | null | undefined, keep = 96): string {
@@ -53,6 +58,7 @@ export function buildDoctorReport(runtime: WorkspaceMemoryRuntime, host: DoctorH
   lines.push(`- canonical cwd：${canonicalCwd}`);
   lines.push(`- resolved root：${runtime.resolved?.rootPath ?? "（未绑定）"}`);
   lines.push(`- storage root：${runtime.storageRoot}`);
+  lines.push(`- storage 决策分支：${host.storageSource ?? "unknown"}`);
   lines.push("");
 
   // 3. workspace ID、匹配方式和 Agent 名称。

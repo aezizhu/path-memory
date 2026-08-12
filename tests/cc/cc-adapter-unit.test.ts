@@ -1,7 +1,7 @@
 /**
  * CC adapter 进程内单测（CC-2）：
  * - toCcHostMode 矩阵（handoff 优先／交互白名单／未知 fail closed）；
- * - resolveCcStorageRoot 三分支既有链与优先级（CC-5 换 shared resolver）；
+ * - resolveCcStorageRoot＝shared resolver 四分支委托（CC-5）；
  * - footer 模板与 Pi 逐字同格式（对 pi-ports.ts 源文本交叉核对，
  *   不 import Pi adapter——架构守卫禁止 cc→pi 反向依赖）；
  * - session-state：快照/lastUserPrompt 往返、损坏容错、文件名安全化、
@@ -95,7 +95,10 @@ describe("toCcHostMode matrix", () => {
   });
 });
 
-describe("resolveCcStorageRoot chain (CC-2 interim; CC-5 swaps in shared resolver)", () => {
+describe("resolveCcStorageRoot delegates to the shared four-branch resolver (CC-5)", () => {
+  // 分支 3/4 的 home 探测一律注入假 home（沙箱铁律：绝不探真实 ~/.pi）。
+  const fakeHome = (root: string) => ({ homedir: () => root });
+
   it("PATH_MEMORY_ROOT wins over PI_CODING_AGENT_DIR", () => {
     const decision = resolveCcStorageRoot({
       PATH_MEMORY_ROOT: "/tmp/explicit-root",
@@ -111,15 +114,33 @@ describe("resolveCcStorageRoot chain (CC-2 interim; CC-5 swaps in shared resolve
     assert.equal(decision.storageRoot, path.resolve("/tmp/agent-dir/workspace-memory"));
   });
 
-  it("default falls back to the config-guard production root", () => {
-    const decision = resolveCcStorageRoot({});
-    assert.equal(decision.source, "default");
-    assert.equal(decision.storageRoot, defaultStorageRoot());
+  it("an existing Pi store is reused verbatim (zero-migration cross-host sharing)", () => {
+    const home = tmpRoot("cchome-pi");
+    const piStore = path.join(home, ".pi", "agent", "workspace-memory");
+    fs.mkdirSync(path.join(piStore, "registry"), { recursive: true });
+    fs.writeFileSync(path.join(piStore, "registry", "workspaces.json"), "{}");
+    const decision = resolveCcStorageRoot({}, fakeHome(home));
+    assert.equal(decision.source, "existing-pi-store");
+    assert.equal(decision.storageRoot, piStore);
+    // 生产默认根（~/.pi/agent/workspace-memory）与分支 3 候选同路径，
+    // 但决策依据是 registry 存在性而非硬编码默认。
+    assert.notEqual(decision.storageRoot, defaultStorageRoot(), "fake home, not the real one");
+  });
+
+  it("a fresh machine falls back to the neutral ~/.path-memory default", () => {
+    const home = tmpRoot("cchome-fresh");
+    const decision = resolveCcStorageRoot({}, fakeHome(home));
+    assert.equal(decision.source, "path-memory-default");
+    assert.equal(decision.storageRoot, path.join(home, ".path-memory"));
   });
 
   it("blank values are ignored (not treated as overrides)", () => {
-    const decision = resolveCcStorageRoot({ PATH_MEMORY_ROOT: "  ", PI_CODING_AGENT_DIR: "" });
-    assert.equal(decision.source, "default");
+    const home = tmpRoot("cchome-blank");
+    const decision = resolveCcStorageRoot(
+      { PATH_MEMORY_ROOT: "  ", PI_CODING_AGENT_DIR: "" },
+      fakeHome(home),
+    );
+    assert.equal(decision.source, "path-memory-default");
   });
 });
 

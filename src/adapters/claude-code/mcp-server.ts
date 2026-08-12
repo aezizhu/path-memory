@@ -145,6 +145,8 @@ async function handleToolCall(
     hostInfo: {
       hostName: "Claude Code",
       hostVersion: server.getClientVersion()?.version ?? "unknown",
+      // doctor 报告的中央存储决策分支（CC-5 共享 resolver 四分支）。
+      storageSource: build.storageSource,
     },
     env,
   };

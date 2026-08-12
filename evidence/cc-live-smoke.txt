@@ -1,0 +1,19 @@
+# CC live smoke — 2026-08-12 12:31:33 +0800 (Asia/Singapore)
+claude binary: /Users/aezi/.local/bin/claude (2.1.228 (Claude Code))
+sandbox: CLAUDE_CONFIG_DIR=/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T//wsm-cc-live-wtAeCN/claude-config
+sandbox: project=/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T//wsm-cc-live-wtAeCN/project
+sandbox: PATH_MEMORY_ROOT=/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T//wsm-cc-live-wtAeCN/memory-root
+auth: seeded temp .credentials.json from macOS keychain (wiped on exit)
+
+## claude -p run
+claude exit code: 0
+--- stdout (first 4000 bytes) ---
+{"is_error":false,"duration_api_ms":14014,"num_turns":3,"stop_reason":"end_turn","session_id":"e7977fed-c5cd-4aca-b583-b8101519540b","total_cost_usd":0.1347405,"usage":{"input_tokens":6,"cache_creation_input_tokens":9008,"cache_read_input_tokens":63111,"output_tokens":523,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":9008,"ephemeral_5m_input_tokens":0},"inference_geo":"not_available","iterations":[{"input_tokens":2,"output_tokens":355,"cache_read_input_tokens":24570,"cache_creation_input_tokens":414,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":414},"type":"message"}],"speed":"standard"},"modelUsage":{"claude-opus-5[1m]":{"inputTokens":6,"outputTokens":523,"cacheReadInputTokens":63111,"cacheCreationInputTokens":9008,"webSearchRequests":0,"costUSD":0.1347405,"contextWindow":1000000,"maxOutputTokens":64000,"canonicalModel":"claude-opus-5","provider":"firstParty"}},"permission_denials":[],"terminal_reason":"completed","fast_mode_state":"off","fast_mode_disabled_reason":"sdk_opt_in_required","subtype":"success","api_error_status":null,"result":"```json\n{\n  \"action\": \"status\",\n  \"workspaceId\": \"9a0ca047-47fc-4a43-9ed0-3de6de71d98d\",\n  \"layer\": \"workspace-only(degraded)\",\n  \"revision\": 0,\n  \"fileOrRecordId\": null,\n  \"readBackVerified\": false,\n  \"durability\": null,\n  \"needsConfirmation\": false,\n  \"outcome\": \"degraded\",\n  \"data\": {\n    \"agentName\": \"project\",\n    \"rootPath\": \"/private/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T/wsm-cc-live-wtAeCN/project\",\n    \"matchedBy\": \"exact\",\n    \"masterRevision\": null,\n    \"workspaceRevision\": 0,\n    \"mode\": \"print\",\n    \"confirmationCapable\": false,\n    \"lockMode\": \"sqlite\",\n    \"sqliteAvailable\": true,\n    \"writesBlocked\": false,\n    \"needsRebind\": false,\n    \"degradedReasons\": []\n  },\n  \"error\": null\n}\n```","ttft_ms":3524,"ttft_stream_ms":2781,"time_to_request_ms":29,"type":"result","duration_ms":14114,"uuid":"ea36f3de-9264-458c-a276-46be195dec35"}
+
+--- stderr (first 2000 bytes) ---
+
+PASS[1]: claude -p exited 0
+PASS[2]: output contains workspaceId (tool really invoked)
+PASS[3]: sandbox central store created (/var/folders/cy/9hdwh8l125g_zjckfg6xmgq80000gn/T//wsm-cc-live-wtAeCN/memory-root/registry/workspaces.json)
+PASS[4]: SessionStart hook ran (runtime/cc-sessions populated)
+RESULT: PASSED — live claude -p reached workspace_memory status inside the sandbox store

@@ -21,6 +21,7 @@ import {
 } from "../shared/memory-actions.js";
 import type { ActionDeps } from "../shared/memory-actions.js";
 import { buildCollab } from "./collab-wiring.js";
+import { resolvePiStorageRoot } from "./storage-root.js";
 import type { WorkspaceMemoryRuntime } from "./runtime.js";
 
 export {
@@ -41,7 +42,14 @@ export function registerWorkspaceMemoryTool(pi: ExtensionAPI, wiring: ToolWiring
     getRuntime: wiring.getRuntime,
     queue: withFileMutationQueue,
     buildCollabHandles: (runtime) => buildCollab(runtime),
-    hostInfo: { hostName: "Pi", hostVersion: PI_VERSION },
+    hostInfo: {
+      hostName: "Pi",
+      hostVersion: PI_VERSION,
+      // getter：doctor 每次调用新鲜解析决策分支（CC-5 共享 resolver）。
+      get storageSource(): string {
+        return resolvePiStorageRoot().source;
+      },
+    },
     env: process.env,
   };
   pi.registerTool({

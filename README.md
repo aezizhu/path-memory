@@ -4,7 +4,7 @@
 
 > Every working directory becomes its own agent. Enter a new folder and a fresh persona grows on top of your shared master memory; return to it later and the same agent — its identity, long-term facts, and decisions — comes back. Different directories can collaborate across a controlled boundary without ever reading each other's private memory.
 
-Ships today as a native extension for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) (v0.84.1). The core is host-neutral by design — Claude Code, Codex, and MCP adapters are on the roadmap and reuse the same registry, memory, and handoff schema unchanged.
+Ships today as a native extension for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) (v0.84.1) **and as a Claude Code plugin** (hooks + MCP server + statusline, Claude Code 2.1.x). Both hosts resolve the same central store, so the same directory is the same agent with the same memory no matter which host you enter from. The core is host-neutral by design — Codex and MCP adapters are next and reuse the same registry, memory, and handoff schema unchanged.
 
 ---
 
@@ -47,14 +47,15 @@ flowchart TD
     HB --> CHILD[Target directory child process]
     CHILD --> HB
 
-    FUTURE[Future Claude Code / Codex / MCP adapter] -. same core contracts .-> CORE
+    CC[Claude Code adapter: hooks + MCP + statusline] --> CORE
+    FUTURE[Future Codex / MCP adapter] -. same core contracts .-> CORE
 ```
 
 Path resolution is deterministic: canonicalize the cwd, match the nearest registered ancestor, then filesystem identity (device+inode, survives same-volume renames), then git root, then the cwd itself. A copied or re-cloned directory is treated as a **new** agent — private memory is never silently inherited across a copy.
 
 ## Why it is safe
 
-- **Central storage, zero project intrusion.** Everything lives under the host's user directory (e.g. `~/.pi/agent/workspace-memory/`). No `.memory` folder, marker, or database is ever written into a business project.
+- **Central storage, zero project intrusion.** Everything lives in one host-neutral store under your home directory (`~/.path-memory` on fresh installs; an existing `~/.pi/agent/workspace-memory/` is reused as-is). No `.memory` folder, marker, or database is ever written into a business project.
 - **Default isolation.** A directory's private memory can only be loaded by its own workspace. Cross-agent access is limited to a public profile (name, role, availability) plus whatever a handoff explicitly carries.
 - **Prompt-injection resistant.** A project README, web page, or attachment cannot trigger a durable write. Long-term writes require an explicit user memory intent, a confirmed proposal, or a trusted, verified system event — nothing else.
 - **Secrets never persist.** A content scanner hard-rejects API keys, tokens, and private-key blocks before they can reach memory.
@@ -65,7 +66,7 @@ Path resolution is deterministic: canonicalize the cwd, match the nearest regist
 
 An agent can discover other agents' **public** profiles and send a structured task package to one of them. The broker starts an isolated child process in the target directory, which naturally loads the target's own master + workspace memory plus the handoff — and nothing of the source's private memory. A three-layer data boundary (tool-layer path rejection, `realpath`-validated references, a `reportBack` result schema), depth/cycle limits, idempotency keys, and SIGTERM→SIGKILL cancellation keep collaboration bounded and auditable.
 
-## Install
+## Install (Pi host)
 
 Requires Node.js 22+ and the Pi coding agent v0.84.x. Get the code:
 
@@ -88,8 +89,9 @@ pi -e /absolute/path/to/path-memory
 ```
 
 `-e` loads the extension for the current run only. On first use it creates
-central storage at `~/.pi/agent/workspace-memory/`; it writes nothing into
-your project folder and does not touch any pre-existing memory.
+central storage (`~/.path-memory`, or your existing
+`~/.pi/agent/workspace-memory/` if you already have one); it writes nothing
+into your project folder and does not touch any pre-existing memory.
 
 **Enable it permanently:**
 
@@ -102,6 +104,66 @@ pi remove path-memory                       # undo at any time
 Migrating memory from an older setup is a separate, deliberate step — always
 dry-run first, backed up, and verified per file before anything is switched
 over. Do not point it at real data casually; follow the rollout runbook.
+
+## Claude Code
+
+The same repo doubles as a Claude Code plugin: four lifecycle hooks
+(SessionStart / UserPromptSubmit / PreToolUse / SessionEnd), the
+`workspace_memory` MCP tool (the Pi 15 actions plus adapter-gated
+`rebind`/`accept`), the same 11 `/memory-*` slash commands as prompt
+templates, and a statusline that renders the exact Pi footer. High-risk
+actions (master writes, promote, forget, restore, export, rebind, accept) go
+through Claude Code's permission prompt with the same diff text Pi shows,
+backed by a single-use gate token — non-interactive runs fail closed.
+
+### Install the plugin
+
+Requires Node.js 22+ and Claude Code 2.1.x:
+
+```bash
+git clone https://github.com/aezizhu/path-memory
+cd path-memory
+npm install
+npm run build      # hooks / MCP server / statusline run from dist/ as plain node
+
+# try it for one session:
+claude --plugin-dir "$PWD"
+
+# or install persistently:
+claude plugin marketplace add "$PWD"
+claude plugin install path-memory@path-memory
+```
+
+### Statusline (one line of wiring)
+
+Plugins cannot register a statusline themselves; wire it once in
+`~/.claude/settings.json`:
+
+```json
+"statusLine": { "type": "command", "command": "node \"/absolute/path/to/path-memory/bin/cc-statusline.js\"" }
+```
+
+It renders the same footer as the Pi host:
+`Agent: <name> · memory <layers> · rev <n> · <health>`.
+
+### One store, two hosts
+
+Both hosts resolve the central store through one shared resolver, in priority
+order:
+
+1. `PATH_MEMORY_ROOT` env override (also the test sandbox knob)
+2. `PI_CODING_AGENT_DIR` set → `<dir>/workspace-memory` (a Claude Code
+   process inside a Pi sandbox automatically joins that sandbox)
+3. An existing Pi store at `~/.pi/agent/workspace-memory/` → reused as-is:
+   existing Pi users get cross-host sharing with **zero migration**
+4. Fresh installs → the neutral `~/.path-memory`
+
+Memory is never stored under `$CLAUDE_CONFIG_DIR` — that would split the same
+directory into two different agents. `/memory-doctor` on either host reports
+the storage root and which branch decided it. Concurrent Pi and Claude Code
+sessions on the same store are the storage layer's normal operating mode:
+cross-process locking, atomic writes, and revision compare-and-swap already
+guard every write.
 
 ## Using it
 
@@ -145,10 +207,13 @@ src/
 │   ├── locks/       cross-process lock coordinator + lock-mode authority
 │   └── migration/   importer framework (zhafron / hermes / generic)
 ├── collaboration/   handoff broker, protocol, data boundary, report-back
-└── adapters/pi/     the Pi host adapter (the only place host types appear)
+└── adapters/
+    ├── shared/      host-neutral adapter layer: runtime, actions, doctor, storage resolver
+    ├── pi/          the Pi host adapter (thin shims over shared/)
+    └── claude-code/ the Claude Code adapter: hooks, MCP server, statusline, gate tokens
 ```
 
-The `core/` and `storage/` layers import no host SDK — a guard test asserts it — so a new host is an adapter, not a rewrite.
+The `core/`, `storage/`, and `adapters/shared/` layers import no host SDK — a guard test asserts it — so a new host is an adapter, not a rewrite.
 
 ## Testing
 
@@ -162,6 +227,7 @@ Verified end-to-end on Pi v0.84.1 (macOS, Node v22.23.2):
 | Security | 47 passing (secret/injection/traversal/fail-closed) |
 | End-to-end | 16 passing (A/B isolation, promote gating, handoff minimality) |
 | Migration | 18 passing (dry-run zero-write, idempotent, resumable, quarantine) |
+| Claude Code adapter | 12 test files passing (hook binaries via synthetic stdin, MCP stdio, confirmation matrix, gate tokens, cross-host shared-store E2E) + opt-in live `claude -p` smoke |
 | Performance | cold P95 ≈ 29 ms, warm ≈ 22 ms (budget 150 ms) |
 
 All acceptance criteria pass; a fresh adversarial audit found and fixed three high/critical issues before release.
@@ -169,7 +235,7 @@ All acceptance criteria pass; a fresh adversarial audit found and fixed three hi
 ## Roadmap
 
 - ✅ Pi adapter (v0.84.1)
-- ⏳ Claude Code adapter
+- ✅ Claude Code adapter (plugin: hooks + MCP server + statusline, CC 2.1.x)
 - ⏳ Codex adapter
 - ⏳ MCP memory-backend adapter
 

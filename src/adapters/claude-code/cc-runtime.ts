@@ -6,43 +6,31 @@
  * 重建" 规则的高频版。多进程安全由存储层保证（AtomicLockCoordinator
  * 跨进程锁＋原子写＋CAS）。
  *
- * storage root（CC-2 暂用既有 Pi 链，CC-5 换 shared resolver 四分支）：
- * 1. `PATH_MEMORY_ROOT`（显式覆盖＋测试沙箱旋钮）；
- * 2. `PI_CODING_AGENT_DIR` 已设 → `<dir>/workspace-memory`（Pi 沙箱内的
- *    CC 进程自动同沙箱）；
- * 3. 默认 `~/.pi/agent/workspace-memory`（config-guard 生产默认——记忆
- *    绝不放 `$CLAUDE_CONFIG_DIR`，否则同目录在两宿主分裂成两个 Agent）。
- * 全部经 `config-guard.resolveStorageRoot` 归一化，项目配置零参与。
+ * storage root（CC-5）：共享 resolver 四分支（shared/storage-root.ts）——
+ * PATH_MEMORY_ROOT → PI_CODING_AGENT_DIR → 既有 Pi store → ~/.path-memory。
+ * 全部经 `config-guard.resolveStorageRoot` 归一化，项目配置零参与；记忆
+ * 绝不放 `$CLAUDE_CONFIG_DIR`（否则同目录在两宿主分裂成两个 Agent）。
  */
-import path from "node:path";
-import { resolveStorageRoot } from "../../core/policy/config-guard.js";
+import { resolveSharedStorageRoot } from "../shared/storage-root.js";
+import type {
+  SharedStorageRootDecision,
+  SharedStorageRootProbe,
+  SharedStorageRootSource,
+} from "../shared/storage-root.js";
 import { WorkspaceMemoryRuntime } from "../shared/runtime.js";
 import type { RuntimeAccess } from "../shared/runtime.js";
 import { CcConfirmation, CcHostContext, CcStatus } from "./cc-ports.js";
 
-export type CcStorageRootSource = "PATH_MEMORY_ROOT" | "PI_CODING_AGENT_DIR" | "default";
+export type CcStorageRootSource = SharedStorageRootSource;
 
-export interface CcStorageRootDecision {
-  readonly storageRoot: string;
-  readonly source: CcStorageRootSource;
-}
+export type CcStorageRootDecision = SharedStorageRootDecision;
 
-export function resolveCcStorageRoot(env: NodeJS.ProcessEnv = process.env): CcStorageRootDecision {
-  const explicit = env.PATH_MEMORY_ROOT;
-  if (typeof explicit === "string" && explicit.trim().length > 0) {
-    return {
-      storageRoot: resolveStorageRoot(explicit, null).storageRoot,
-      source: "PATH_MEMORY_ROOT",
-    };
-  }
-  const agentDir = env.PI_CODING_AGENT_DIR;
-  if (typeof agentDir === "string" && agentDir.trim().length > 0) {
-    return {
-      storageRoot: resolveStorageRoot(path.join(agentDir, "workspace-memory"), null).storageRoot,
-      source: "PI_CODING_AGENT_DIR",
-    };
-  }
-  return { storageRoot: resolveStorageRoot(null, null).storageRoot, source: "default" };
+/** CC 侧存储根＝共享 resolver 原样委托（决策分支透传给 doctor）。 */
+export function resolveCcStorageRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  probe: SharedStorageRootProbe = {},
+): CcStorageRootDecision {
+  return resolveSharedStorageRoot(env, probe);
 }
 
 export interface CcRuntimeSpec {

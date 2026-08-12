@@ -1,0 +1,180 @@
+
+> path-memory@0.2.0 test:e2e
+> tests/run-all.sh tests/e2e
+
+--- tests/e2e/cc-handoff-e2e.test.ts ---
+TAP version 13
+# Subtest: CC handoff E2E（真实子进程管线）
+    # Subtest: A→B 全流程：创建→gate token accept→真实子进程→completed→daily 摘要
+    ok 1 - A→B 全流程：创建→gate token accept→真实子进程→completed→daily 摘要
+      ---
+      duration_ms: 126.360584
+      type: 'test'
+      ...
+    # Subtest: accept 无 gate token → denied，envelope 保持 pending（fail closed）
+    ok 2 - accept 无 gate token → denied，envelope 保持 pending（fail closed）
+      ---
+      duration_ms: 24.828791
+      type: 'test'
+      ...
+    # Subtest: mismatch stderr 标记 → failed(workspace-mismatch)
+    ok 3 - mismatch stderr 标记 → failed(workspace-mismatch)
+      ---
+      duration_ms: 66.654917
+      type: 'test'
+      ...
+    # Subtest: 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+    ok 4 - 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+      ---
+      duration_ms: 1942.554708
+      type: 'test'
+      ...
+    1..4
+ok 1 - CC handoff E2E（真实子进程管线）
+  ---
+  duration_ms: 2233.538167
+  type: 'suite'
+  ...
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2367.78475
+--- tests/e2e/handoff-e2e.test.ts ---
+TAP version 13
+# Subtest: handoff E2E（真实子进程管线）
+    # Subtest: A→B 全流程：创建→用户确认→真实子进程→completed→daily 摘要
+    ok 1 - A→B 全流程：创建→用户确认→真实子进程→completed→daily 摘要
+      ---
+      duration_ms: 100.865041
+      type: 'test'
+      ...
+    # Subtest: 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+    ok 2 - 取消：SIGTERM 被忽略 → SIGKILL fallback → cancelled(user-abort)
+      ---
+      duration_ms: 1943.606334
+      type: 'test'
+      ...
+    # Subtest: bad-report：真实子进程 exit 0 无回传 → failed(report-invalid)
+    ok 3 - bad-report：真实子进程 exit 0 无回传 → failed(report-invalid)
+      ---
+      duration_ms: 106.480292
+      type: 'test'
+      ...
+    1..3
+ok 1 - handoff E2E（真实子进程管线）
+  ---
+  duration_ms: 2209.061208
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2747.642334
+--- tests/e2e/user-scenarios-e2e.test.ts ---
+TAP version 13
+# Subtest: §9.5 用户视角 E2E（13 场景，真实 pi 进程）
+    # Subtest: 场景 1+2：首次进入 A 自动建 Agent、A 内零新文件、A 能读取 Master
+    ok 1 - 场景 1+2：首次进入 A 自动建 Agent、A 内零新文件、A 能读取 Master
+      ---
+      duration_ms: 708.870792
+      type: 'test'
+      ...
+    # Subtest: 场景 3：A 写 A1，重启后仍能读取
+    ok 2 - 场景 3：A 写 A1，重启后仍能读取
+      ---
+      duration_ms: 1418.684792
+      type: 'test'
+      ...
+    # Subtest: 场景 4：B 能读取 Master，但不能读取 A1
+    ok 3 - 场景 4：B 能读取 Master，但不能读取 A1
+      ---
+      duration_ms: 707.811417
+      type: 'test'
+      ...
+    # Subtest: 场景 5：B 写 B1，A 不能读取
+    ok 4 - 场景 5：B 写 B1，A 不能读取
+      ---
+      duration_ms: 1413.32775
+      type: 'test'
+      ...
+    # Subtest: 场景 6：Master promote 未确认时 hash 不变（非交互 fail closed）
+    ok 5 - 场景 6：Master promote 未确认时 hash 不变（非交互 fail closed）
+      ---
+      duration_ms: 1399.75625
+      type: 'test'
+      ...
+    # Subtest: 场景 7：A handoff 到 B，B 只收到最小任务包
+    ok 6 - 场景 7：A handoff 到 B，B 只收到最小任务包
+      ---
+      duration_ms: 788.632542
+      type: 'test'
+      ...
+    # Subtest: 场景 8：footer、doctor 和模型回答的 workspace ID 一致
+    ok 7 - 场景 8：footer、doctor 和模型回答的 workspace ID 一致
+      ---
+      duration_ms: 701.806333
+      type: 'test'
+      ...
+    # Subtest: 场景 9：disable extension 后 Pi 正常
+    ok 8 - 场景 9：disable extension 后 Pi 正常
+      ---
+      duration_ms: 348.2295
+      type: 'test'
+      ...
+    # Subtest: 场景 10：restore extension 后完整重启并恢复记忆
+    ok 9 - 场景 10：restore extension 后完整重启并恢复记忆
+      ---
+      duration_ms: 701.237125
+      type: 'test'
+      ...
+    # Subtest: 场景 11：更新 Master 为 M2，A、B 新 session 均能回答且未复制文件（AC-05）
+    ok 10 - 场景 11：更新 Master 为 M2，A、B 新 session 均能回答且未复制文件（AC-05）
+      ---
+      duration_ms: 1412.689625
+      type: 'test'
+      ...
+    # Subtest: 场景 12：记忆目录只读时 write 返回 isError，不显示已记住（AC-13）
+    ok 11 - 场景 12：记忆目录只读时 write 返回 isError，不显示已记住（AC-13）
+      ---
+      duration_ms: 703.22275
+      type: 'test'
+      ...
+    # Subtest: 场景 13：handoff 子进程读取 A 私有记忆必须失败并留审计（AC-22）
+    ok 12 - 场景 13：handoff 子进程读取 A 私有记忆必须失败并留审计（AC-22）
+      ---
+      duration_ms: 701.757083
+      type: 'test'
+      ...
+    # Subtest: 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本套件创建
+    ok 13 - 沙箱护栏：真实 ~/.pi/agent/workspace-memory 未被本套件创建
+      ---
+      duration_ms: 0.044125
+      type: 'test'
+      ...
+    1..13
+ok 1 - §9.5 用户视角 E2E（13 场景，真实 pi 进程）
+  ---
+  duration_ms: 11404.9655
+  type: 'suite'
+  ...
+1..1
+# tests 13
+# suites 1
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11780.93525
+All 3 test files passed (tests/e2e)
+e2e exit=0
