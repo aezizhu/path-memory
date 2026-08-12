@@ -20,7 +20,9 @@
   "scripts": {
     "check": "tsc --noEmit",
     "lint": "tsc --noEmit",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "tests/run-all.sh tests/unit",
+    "test:cc": "npm run build && tests/run-all.sh tests/cc",
     "test:integration": "tests/run-all.sh tests/integration",
     "test:concurrency": "tests/run-all.sh tests/concurrency",
     "test:security": "tests/run-all.sh tests/security",
@@ -32,14 +34,15 @@
     "@earendil-works/pi-coding-agent": ">=0.80.1"
   },
   "dependencies": {
-    "better-sqlite3": "^12.9.0"
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "better-sqlite3": "^12.9.0",
+    "typebox": "^1.1.33"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "^0.80.2",
     "@earendil-works/pi-coding-agent": "^0.80.2",
     "@types/better-sqlite3": "^7.6.13",
     "tsx": "^4.21.0",
-    "typebox": "^1.1.33",
     "typescript": "^6.0.3"
   }
 }

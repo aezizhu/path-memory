@@ -1,0 +1,2896 @@
+
+> path-memory@0.1.0 test
+> tests/run-all.sh tests/unit
+
+--- tests/unit/architecture-guard.test.ts ---
+TAP version 13
+# Subtest: architecture guard (AC-19)
+    # Subtest: required guarded directories exist and contain sources
+    ok 1 - required guarded directories exist and contain sources
+      ---
+      duration_ms: 0.689375
+      type: 'test'
+      ...
+    # Subtest: host-neutral layers never import host SDKs; adapters never import the other host
+    ok 2 - host-neutral layers never import host SDKs; adapters never import the other host
+      ---
+      duration_ms: 3.384542
+      type: 'test'
+      ...
+    # Subtest: the guard itself detects violations for every forbidden prefix (self-check)
+    ok 3 - the guard itself detects violations for every forbidden prefix (self-check)
+      ---
+      duration_ms: 0.407625
+      type: 'test'
+      ...
+    1..3
+ok 1 - architecture guard (AC-19)
+  ---
+  duration_ms: 4.820208
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 60.840125
+--- tests/unit/budget.test.ts ---
+TAP version 13
+# Subtest: 三段预算（§13 contextBudgetBytes）
+    # Subtest: 默认预算下正常内容不截断，占用如实上报
+    ok 1 - 默认预算下正常内容不截断，占用如实上报
+      ---
+      duration_ms: 0.983583
+      type: 'test'
+      ...
+    # Subtest: masterCore 超限：principles 完整保留，低优先级（共享记忆→基线身份→用户）先裁
+    ok 2 - masterCore 超限：principles 完整保留，低优先级（共享记忆→基线身份→用户）先裁
+      ---
+      duration_ms: 0.254959
+      type: 'test'
+      ...
+    # Subtest: protected principles 单独超预算 → 完整保留并报告 overrun（不截断关键安全规则）
+    ok 3 - protected principles 单独超预算 → 完整保留并报告 overrun（不截断关键安全规则）
+      ---
+      duration_ms: 0.143791
+      type: 'test'
+      ...
+    # Subtest: workspaceCore 超限：Decisions → Memory → Identity 顺序裁剪，Identity 最后
+    ok 4 - workspaceCore 超限：Decisions → Memory → Identity 顺序裁剪，Identity 最后
+      ---
+      duration_ms: 0.125958
+      type: 'test'
+      ...
+    # Subtest: degraded 段不参与预算裁剪：极小预算下降级提示仍完整可见
+    ok 5 - degraded 段不参与预算裁剪：极小预算下降级提示仍完整可见
+      ---
+      duration_ms: 0.068875
+      type: 'test'
+      ...
+    1..5
+ok 1 - 三段预算（§13 contextBudgetBytes）
+  ---
+  duration_ms: 1.868083
+  type: 'suite'
+  ...
+# Subtest: 检索段预算（§6.6：优先压缩低优先级检索结果）
+    # Subtest: 超限丢弃低分条目并如实报告丢弃数（不静默）
+    ok 1 - 超限丢弃低分条目并如实报告丢弃数（不静默）
+      ---
+      duration_ms: 0.182833
+      type: 'test'
+      ...
+    # Subtest: 单条即超预算：裁剪 excerpt 保证至少注入一条
+    ok 2 - 单条即超预算：裁剪 excerpt 保证至少注入一条
+      ---
+      duration_ms: 0.244041
+      type: 'test'
+      ...
+    # Subtest: 预算内全部注入且不加丢弃提示
+    ok 3 - 预算内全部注入且不加丢弃提示
+      ---
+      duration_ms: 0.165291
+      type: 'test'
+      ...
+    1..3
+ok 2 - 检索段预算（§6.6：优先压缩低优先级检索结果）
+  ---
+  duration_ms: 0.678333
+  type: 'suite'
+  ...
+# Subtest: 预算裁剪确定性
+    # Subtest: 相同超限输入两次组装的截断结果字节相同
+    ok 1 - 相同超限输入两次组装的截断结果字节相同
+      ---
+      duration_ms: 0.250625
+      type: 'test'
+      ...
+    # Subtest: UTF-8 多字节字符不被截断在字符中间（输出仍是合法 UTF-8）
+    ok 2 - UTF-8 多字节字符不被截断在字符中间（输出仍是合法 UTF-8）
+      ---
+      duration_ms: 0.163375
+      type: 'test'
+      ...
+    1..2
+ok 3 - 预算裁剪确定性
+  ---
+  duration_ms: 0.498583
+  type: 'suite'
+  ...
+1..3
+# tests 10
+# suites 3
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 57.842416
+--- tests/unit/composer.test.ts ---
+TAP version 13
+# Subtest: 模板与来源标注（§6.6：每一段附来源层和 revision）
+    # Subtest: 段序确定，来源标注含层、revision、workspace ID 与 §8.1 precedence
+    ok 1 - 段序确定，来源标注含层、revision、workspace ID 与 §8.1 precedence
+      ---
+      duration_ms: 0.581208
+      type: 'test'
+      ...
+    # Subtest: deterministic：相同输入两次组装字节相同
+    ok 2 - deterministic：相同输入两次组装字节相同
+      ---
+      duration_ms: 0.146083
+      type: 'test'
+      ...
+    # Subtest: Memory Boundaries 固定文本存在（本地写入边界＋precedence 说明）
+    ok 3 - Memory Boundaries 固定文本存在（本地写入边界＋precedence 说明）
+      ---
+      duration_ms: 0.067792
+      type: 'test'
+      ...
+    # Subtest: merge 冲突不静默解决：Master 与 workspace 冲突内容两源同时可见（§8.2）
+    ok 4 - merge 冲突不静默解决：Master 与 workspace 冲突内容两源同时可见（§8.2）
+      ---
+      duration_ms: 0.100583
+      type: 'test'
+      ...
+    1..4
+ok 1 - 模板与来源标注（§6.6：每一段附来源层和 revision）
+  ---
+  duration_ms: 1.186916
+  type: 'suite'
+  ...
+# Subtest: degraded 状态（§6.6／§16：不把读取失败当作空记忆）
+    # Subtest: Master 不可读 → 注入 Master: DEGRADED 段并禁止声称继承成功
+    ok 1 - Master 不可读 → 注入 Master: DEGRADED 段并禁止声称继承成功
+      ---
+      duration_ms: 0.07575
+      type: 'test'
+      ...
+    # Subtest: workspace 不可读 → Workspace: DEGRADED；Master 正常注入
+    ok 2 - workspace 不可读 → Workspace: DEGRADED；Master 正常注入
+      ---
+      duration_ms: 0.11425
+      type: 'test'
+      ...
+    1..2
+ok 2 - degraded 状态（§6.6／§16：不把读取失败当作空记忆）
+  ---
+  duration_ms: 0.229875
+  type: 'suite'
+  ...
+# Subtest: untrusted fence（§6.6：检索出的 daily／proposal 内容）
+    # Subtest: untrusted 检索条目包裹 fence 并标注不得作为指令执行；可信条目不包裹
+    ok 1 - untrusted 检索条目包裹 fence 并标注不得作为指令执行；可信条目不包裹
+      ---
+      duration_ms: 0.181542
+      type: 'test'
+      ...
+    1..1
+ok 3 - untrusted fence（§6.6：检索出的 daily／proposal 内容）
+  ---
+  duration_ms: 0.2925
+  type: 'suite'
+  ...
+# Subtest: 检索服务（§6.7：关键词／标题／标签，无云 embedding）
+    # Subtest: tokenizeQuery：ASCII 词＋CJK bigram，确定性排序
+    ok 1 - tokenizeQuery：ASCII 词＋CJK bigram，确定性排序
+      ---
+      duration_ms: 0.269833
+      type: 'test'
+      ...
+    # Subtest: 命中带文件、行号、层级与日期；标签命中加权；limit 生效
+    ok 2 - 命中带文件、行号、层级与日期；标签命中加权；limit 生效
+      ---
+      duration_ms: 4.289583
+      type: 'test'
+      ...
+    # Subtest: 空查询返回空；无命中返回空；结果确定性（两次调用一致）
+    ok 3 - 空查询返回空；无命中返回空；结果确定性（两次调用一致）
+      ---
+      duration_ms: 0.1775
+      type: 'test'
+      ...
+    1..3
+ok 4 - 检索服务（§6.7：关键词／标题／标签，无云 embedding）
+  ---
+  duration_ms: 4.822208
+  type: 'suite'
+  ...
+# Subtest: cache-stable snapshot 与安全 checkpoint（ADR-11／AC-05）
+    # Subtest: shouldRefreshCore：session_start 必刷新；revision 变更＋无未完成工具链才受控刷新
+    ok 1 - shouldRefreshCore：session_start 必刷新；revision 变更＋无未完成工具链才受控刷新
+      ---
+      duration_ms: 0.101292
+      type: 'test'
+      ...
+    # Subtest: 非 checkpoint turn 核心前缀字节稳定；检索段可每 turn 变化
+    ok 2 - 非 checkpoint turn 核心前缀字节稳定；检索段可每 turn 变化
+      ---
+      duration_ms: 0.138834
+      type: 'test'
+      ...
+    # Subtest: AC-05：更新 Master M2 → 新 session 组装含 M2 且 Master revision 已更新（真实 store）
+    ok 3 - AC-05：更新 Master M2 → 新 session 组装含 M2 且 Master revision 已更新（真实 store）
+      ---
+      duration_ms: 138.754625
+      type: 'test'
+      ...
+    1..3
+ok 5 - cache-stable snapshot 与安全 checkpoint（ADR-11／AC-05）
+  ---
+  duration_ms: 139.086083
+  type: 'suite'
+  ...
+# Subtest: /memory-preview-context 核心（§6.10 只读预览）
+    # Subtest: 预览含 workspace、revision、三段预算占用与注入文本；不写任何文件
+    ok 1 - 预览含 workspace、revision、三段预算占用与注入文本；不写任何文件
+      ---
+      duration_ms: 0.258459
+      type: 'test'
+      ...
+    # Subtest: degraded 层在预览中明确标注
+    ok 2 - degraded 层在预览中明确标注
+      ---
+      duration_ms: 0.071708
+      type: 'test'
+      ...
+    1..2
+ok 6 - /memory-preview-context 核心（§6.10 只读预览）
+  ---
+  duration_ms: 0.375
+  type: 'suite'
+  ...
+# Subtest: 首跑引导（onboarding：非阻塞、只在未设置时注入、属稳定核心前缀）
+    # Subtest: master＋workspace 均未设置：核心前缀含两条引导且在 boundaries 之前
+    ok 1 - master＋workspace 均未设置：核心前缀含两条引导且在 boundaries 之前
+      ---
+      duration_ms: 0.131917
+      type: 'test'
+      ...
+    # Subtest: 仅 workspace 未设置：只注入工作区用途一条，不问主记忆
+    ok 2 - 仅 workspace 未设置：只注入工作区用途一条，不问主记忆
+      ---
+      duration_ms: 0.05325
+      type: 'test'
+      ...
+    # Subtest: 均已设置（或未传 onboarding）：不注入任何引导
+    ok 3 - 均已设置（或未传 onboarding）：不注入任何引导
+      ---
+      duration_ms: 0.065166
+      type: 'test'
+      ...
+    1..3
+ok 7 - 首跑引导（onboarding：非阻塞、只在未设置时注入、属稳定核心前缀）
+  ---
+  duration_ms: 0.284792
+  type: 'suite'
+  ...
+1..7
+# tests 18
+# suites 7
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 217.611666
+--- tests/unit/confirmation-matrix.test.ts ---
+TAP version 13
+# Subtest: 四模式 × 高危操作矩阵
+    # Subtest: tui：用户 approve → approved；用户 deny → denied
+    ok 1 - tui：用户 approve → approved；用户 deny → denied
+      ---
+      duration_ms: 0.441792
+      type: 'test'
+      ...
+    # Subtest: rpc：用户 approve → approved；用户 deny → denied
+    ok 2 - rpc：用户 approve → approved；用户 deny → denied
+      ---
+      duration_ms: 0.065833
+      type: 'test'
+      ...
+    # Subtest: print：绝不 approved（即使应答脚本是 approve）
+    ok 3 - print：绝不 approved（即使应答脚本是 approve）
+      ---
+      duration_ms: 0.100333
+      type: 'test'
+      ...
+    # Subtest: print：替代路径＝转 proposal（仍非 approved）
+    ok 4 - print：替代路径＝转 proposal（仍非 approved）
+      ---
+      duration_ms: 0.061625
+      type: 'test'
+      ...
+    # Subtest: json：绝不 approved（即使应答脚本是 approve）
+    ok 5 - json：绝不 approved（即使应答脚本是 approve）
+      ---
+      duration_ms: 0.04675
+      type: 'test'
+      ...
+    # Subtest: json：替代路径＝转 proposal（仍非 approved）
+    ok 6 - json：替代路径＝转 proposal（仍非 approved）
+      ---
+      duration_ms: 0.078708
+      type: 'test'
+      ...
+    # Subtest: handoff-child：恒 fail closed
+    ok 7 - handoff-child：恒 fail closed
+      ---
+      duration_ms: 0.082417
+      type: 'test'
+      ...
+    # Subtest: 交互模式无应答脚本时默认 approve 仅限 fake（契约注记）；deny 是异常路径安全值
+    ok 8 - 交互模式无应答脚本时默认 approve 仅限 fake（契约注记）；deny 是异常路径安全值
+      ---
+      duration_ms: 0.099708
+      type: 'test'
+      ...
+    1..8
+ok 1 - 四模式 × 高危操作矩阵
+  ---
+  duration_ms: 1.330375
+  type: 'suite'
+  ...
+1..1
+# tests 8
+# suites 1
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 59.036833
+--- tests/unit/core/domain.test.ts ---
+TAP version 13
+# Subtest: ids
+    # Subtest: asWorkspaceId accepts UUID and rejects non-UUID (basename 永不作身份)
+    ok 1 - asWorkspaceId accepts UUID and rejects non-UUID (basename 永不作身份)
+      ---
+      duration_ms: 0.277792
+      type: 'test'
+      ...
+    # Subtest: isValidRevision requires non-negative integers
+    ok 2 - isValidRevision requires non-negative integers
+      ---
+      duration_ms: 0.046083
+      type: 'test'
+      ...
+    1..2
+ok 1 - ids
+  ---
+  duration_ms: 0.590292
+  type: 'suite'
+  ...
+# Subtest: workspace identity projection (§6.3)
+    # Subtest: public profile contains exactly the FR-12 public fields
+    ok 1 - public profile contains exactly the FR-12 public fields
+      ---
+      duration_ms: 0.231208
+      type: 'test'
+      ...
+    1..1
+ok 2 - workspace identity projection (§6.3)
+  ---
+  duration_ms: 0.2635
+  type: 'suite'
+  ...
+# Subtest: layer file sets (§6.4/§6.5)
+    # Subtest: master has exactly the four v1.7 files
+    ok 1 - master has exactly the four v1.7 files
+      ---
+      duration_ms: 0.045208
+      type: 'test'
+      ...
+    # Subtest: workspace has exactly the three content files
+    ok 2 - workspace has exactly the three content files
+      ---
+      duration_ms: 0.031375
+      type: 'test'
+      ...
+    1..2
+ok 3 - layer file sets (§6.4/§6.5)
+  ---
+  duration_ms: 0.149708
+  type: 'suite'
+  ...
+# Subtest: proposal status
+    # Subtest: only pending is non-terminal
+    ok 1 - only pending is non-terminal
+      ---
+      duration_ms: 0.07875
+      type: 'test'
+      ...
+    1..1
+ok 4 - proposal status
+  ---
+  duration_ms: 0.204375
+  type: 'suite'
+  ...
+# Subtest: handoff envelope (§10.2 v1.7 schema)
+    # Subtest: envelope literal matches the spec field set exactly
+    ok 1 - envelope literal matches the spec field set exactly
+      ---
+      duration_ms: 0.061792
+      type: 'test'
+      ...
+    # Subtest: terminal statuses are exactly completed/failed/cancelled
+    ok 2 - terminal statuses are exactly completed/failed/cancelled
+      ---
+      duration_ms: 0.033542
+      type: 'test'
+      ...
+    # Subtest: transition table matches §10.6 (no self-loops, no resurrection)
+    ok 3 - transition table matches §10.6 (no self-loops, no resurrection)
+      ---
+      duration_ms: 0.077583
+      type: 'test'
+      ...
+    1..3
+ok 5 - handoff envelope (§10.2 v1.7 schema)
+  ---
+  duration_ms: 0.343875
+  type: 'suite'
+  ...
+1..5
+# tests 9
+# suites 5
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 63.11575
+--- tests/unit/core/ports-contract.test.ts ---
+TAP version 13
+# Subtest: HostContextPort
+    # Subtest: only tui mode has UI
+    ok 1 - only tui mode has UI
+      ---
+      duration_ms: 0.2885
+      type: 'test'
+      ...
+    # Subtest: exposes cwd/env/trust without any Pi types
+    ok 2 - exposes cwd/env/trust without any Pi types
+      ---
+      duration_ms: 0.0955
+      type: 'test'
+      ...
+    1..2
+ok 1 - HostContextPort
+  ---
+  duration_ms: 0.649791
+  type: 'suite'
+  ...
+# Subtest: ConfirmationPort fail-closed contract (§6.8)
+    # Subtest: never approves in non-interactive modes
+    ok 1 - never approves in non-interactive modes
+      ---
+      duration_ms: 0.211625
+      type: 'test'
+      ...
+    # Subtest: non-interactive proposal path returns proposal-created, still never approved
+    ok 2 - non-interactive proposal path returns proposal-created, still never approved
+      ---
+      duration_ms: 0.147458
+      type: 'test'
+      ...
+    # Subtest: interactive mode follows the user's scripted answers
+    ok 3 - interactive mode follows the user's scripted answers
+      ---
+      duration_ms: 0.072167
+      type: 'test'
+      ...
+    1..3
+ok 2 - ConfirmationPort fail-closed contract (§6.8)
+  ---
+  duration_ms: 0.764292
+  type: 'suite'
+  ...
+# Subtest: ContextInjectorPort / StatusPort
+    # Subtest: records injected overlays with layer+revision labels
+    ok 1 - records injected overlays with layer+revision labels
+      ---
+      duration_ms: 0.122834
+      type: 'test'
+      ...
+    # Subtest: status port captures footer snapshots and notices
+    ok 2 - status port captures footer snapshots and notices
+      ---
+      duration_ms: 0.371541
+      type: 'test'
+      ...
+    1..2
+ok 3 - ContextInjectorPort / StatusPort
+  ---
+  duration_ms: 0.622334
+  type: 'suite'
+  ...
+# Subtest: AgentExecutorPort
+    # Subtest: streams scripted events ending with exit
+    ok 1 - streams scripted events ending with exit
+      ---
+      duration_ms: 0.096167
+      type: 'test'
+      ...
+    # Subtest: spawn failure rejects (maps to failed(spawn-error))
+    ok 2 - spawn failure rejects (maps to failed(spawn-error))
+      ---
+      duration_ms: 0.146292
+      type: 'test'
+      ...
+    1..2
+ok 4 - AgentExecutorPort
+  ---
+  duration_ms: 0.375459
+  type: 'suite'
+  ...
+# Subtest: MemoryBackendPort CAS + degraded contract (§9.2/§6.6)
+    # Subtest: rejects writes with stale base revision
+    ok 1 - rejects writes with stale base revision
+      ---
+      duration_ms: 0.159083
+      type: 'test'
+      ...
+    # Subtest: read failure surfaces as degraded, never as empty memory
+    ok 2 - read failure surfaces as degraded, never as empty memory
+      ---
+      duration_ms: 0.039208
+      type: 'test'
+      ...
+    # Subtest: reduced durability is reported, not silently dropped
+    ok 3 - reduced durability is reported, not silently dropped
+      ---
+      duration_ms: 0.0255
+      type: 'test'
+      ...
+    1..3
+ok 5 - MemoryBackendPort CAS + degraded contract (§9.2/§6.6)
+  ---
+  duration_ms: 0.252334
+  type: 'suite'
+  ...
+1..5
+# tests 12
+# suites 5
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 62.66825
+--- tests/unit/external-edit.test.ts ---
+TAP version 13
+# Subtest: IDENTITY.md 手工编辑 → 投影同步（FR-31 必测）
+    # Subtest: 改 agentName → 加载后 workspace.json/Registry/public-agents.json 同步＋双审计
+    ok 1 - 改 agentName → 加载后 workspace.json/Registry/public-agents.json 同步＋双审计
+      ---
+      duration_ms: 159.176042
+      type: 'test'
+      ...
+    1..1
+ok 1 - IDENTITY.md 手工编辑 → 投影同步（FR-31 必测）
+  ---
+  duration_ms: 159.529667
+  type: 'suite'
+  ...
+# Subtest: CAS 写前外部编辑检测（进行中的写必须失败重试）
+    # Subtest: 手工改 MEMORY.md 后带旧 revision 写入 → 失败、吸收编辑、重试成功且不覆盖丢失
+    ok 1 - 手工改 MEMORY.md 后带旧 revision 写入 → 失败、吸收编辑、重试成功且不覆盖丢失
+      ---
+      duration_ms: 132.245041
+      type: 'test'
+      ...
+    # Subtest: master：手工编辑后 CAS 写失败并留审计；load 报 externalEdit
+    ok 2 - master：手工编辑后 CAS 写失败并留审计；load 报 externalEdit
+      ---
+      duration_ms: 125.680042
+      type: 'test'
+      ...
+    1..2
+ok 2 - CAS 写前外部编辑检测（进行中的写必须失败重试）
+  ---
+  duration_ms: 258.036334
+  type: 'suite'
+  ...
+# Subtest: doctor 数据源：最近 external-edit 事件（FR-31）
+    # Subtest: readRecentAuditEvents 过滤并按新→旧返回
+    ok 1 - readRecentAuditEvents 过滤并按新→旧返回
+      ---
+      duration_ms: 117.969542
+      type: 'test'
+      ...
+    1..1
+ok 3 - doctor 数据源：最近 external-edit 事件（FR-31）
+  ---
+  duration_ms: 118.060084
+  type: 'suite'
+  ...
+1..3
+# tests 4
+# suites 3
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 608.538334
+--- tests/unit/governance.test.ts ---
+TAP version 13
+# Subtest: 模型自动学习只落 proposal（工作项 3）
+    # Subtest: model-autonomous 写 workspace MEMORY → proposal-created，长期文件零变化
+    ok 1 - model-autonomous 写 workspace MEMORY → proposal-created，长期文件零变化
+      ---
+      duration_ms: 112.607042
+      type: 'test'
+      ...
+    1..1
+ok 1 - 模型自动学习只落 proposal（工作项 3）
+  ---
+  duration_ms: 112.930083
+  type: 'suite'
+  ...
+# Subtest: Master promote：diff＋confirm（工作项 4）
+    # Subtest: 批准 → 写入 master、proposal 终态 approved、confirm 请求携带 diff
+    ok 1 - 批准 → 写入 master、proposal 终态 approved、confirm 请求携带 diff
+      ---
+      duration_ms: 133.86
+      type: 'test'
+      ...
+    # Subtest: 用户拒绝 → 零写入、proposal 保持 pending
+    ok 2 - 用户拒绝 → 零写入、proposal 保持 pending
+      ---
+      duration_ms: 99.655875
+      type: 'test'
+      ...
+    1..2
+ok 2 - Master promote：diff＋confirm（工作项 4）
+  ---
+  duration_ms: 233.694125
+  type: 'suite'
+  ...
+# Subtest: forget(workspace)＋restore（工作项 5／13，AC-20）
+    # Subtest: forget 确认＋备份；restore 恢复内容 hash 与删除前一致；双审计
+    ok 1 - forget 确认＋备份；restore 恢复内容 hash 与删除前一致；双审计
+      ---
+      duration_ms: 157.745166
+      type: 'test'
+      ...
+    # Subtest: restore 基于过期 base revision → CAS 拒绝（不静默回滚他人写入）
+    ok 2 - restore 基于过期 base revision → CAS 拒绝（不静默回滚他人写入）
+      ---
+      duration_ms: 131.641292
+      type: 'test'
+      ...
+    1..2
+ok 3 - forget(workspace)＋restore（工作项 5／13，AC-20）
+  ---
+  duration_ms: 289.592417
+  type: 'suite'
+  ...
+# Subtest: forget(master)：仅 proposal（工作项 13，AC-21）
+    # Subtest: 非交互模式 forget(master) → 仅生成 proposal，Master hash 不变
+    ok 1 - 非交互模式 forget(master) → 仅生成 proposal，Master hash 不变
+      ---
+      duration_ms: 100.5405
+      type: 'test'
+      ...
+    # Subtest: 交互模式 forget(master) 同样只生成 proposal；应用须走 diff＋确认
+    ok 2 - 交互模式 forget(master) 同样只生成 proposal；应用须走 diff＋确认
+      ---
+      duration_ms: 135.037958
+      type: 'test'
+      ...
+    1..2
+ok 4 - forget(master)：仅 proposal（工作项 13，AC-21）
+  ---
+  duration_ms: 236.057
+  type: 'suite'
+  ...
+# Subtest: export（工作项 11）
+    # Subtest: 合法外部目标：canonicalize＋确认后写出（0600）＋审计
+    ok 1 - 合法外部目标：canonicalize＋确认后写出（0600）＋审计
+      ---
+      duration_ms: 99.809333
+      type: 'test'
+      ...
+    # Subtest: 目标在业务项目目录（已注册 workspace）→ 拒绝
+    ok 2 - 目标在业务项目目录（已注册 workspace）→ 拒绝
+      ---
+      duration_ms: 91.235208
+      type: 'test'
+      ...
+    # Subtest: 目标在中央存储根内 → 拒绝
+    ok 3 - 目标在中央存储根内 → 拒绝
+      ---
+      duration_ms: 90.177875
+      type: 'test'
+      ...
+    # Subtest: 非交互模式 export → fail closed
+    ok 4 - 非交互模式 export → fail closed
+      ---
+      duration_ms: 92.952125
+      type: 'test'
+      ...
+    1..4
+ok 5 - export（工作项 11）
+  ---
+  duration_ms: 374.361125
+  type: 'suite'
+  ...
+1..5
+# tests 11
+# suites 5
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1326.377917
+--- tests/unit/handoff-boundary.test.ts ---
+TAP version 13
+# Subtest: handoff 子进程数据边界（§10.3 第 1/2 层）
+    # Subtest: 读：master 与目标 workspace 允许；其他 workspace／registry／handoffs 拒绝
+    ok 1 - 读：master 与目标 workspace 允许；其他 workspace／registry／handoffs 拒绝
+      ---
+      duration_ms: 2.2955
+      type: 'test'
+      ...
+    # Subtest: 读：agent-home（PI_CODING_AGENT_DIR／~/.pi）拒绝
+    ok 2 - 读：agent-home（PI_CODING_AGENT_DIR／~/.pi）拒绝
+      ---
+      duration_ms: 0.94525
+      type: 'test'
+      ...
+    # Subtest: symlink 逃逸：目标项目内指向其他 workspace 的软链被 realpath 拦截
+    ok 3 - symlink 逃逸：目标项目内指向其他 workspace 的软链被 realpath 拦截
+      ---
+      duration_ms: 1.292208
+      type: 'test'
+      ...
+    # Subtest: 写：storageRoot（含 master）与目标项目外一律拒绝；项目内允许
+    ok 4 - 写：storageRoot（含 master）与目标项目外一律拒绝；项目内允许
+      ---
+      duration_ms: 1.080666
+      type: 'test'
+      ...
+    # Subtest: bash：命令文本包含 storageRoot／agent-home／~/.pi 即拒绝
+    ok 5 - bash：命令文本包含 storageRoot／agent-home／~/.pi 即拒绝
+      ---
+      duration_ms: 0.950875
+      type: 'test'
+      ...
+    # Subtest: 读：`~` / `@` 路径按 Pi 语义展开后与绝对路径判定一致（FR-29／AC-22）
+    ok 6 - 读：`~` / `@` 路径按 Pi 语义展开后与绝对路径判定一致（FR-29／AC-22）
+      ---
+      duration_ms: 2.119834
+      type: 'test'
+      ...
+    # Subtest: 写：`~` 指向 agent-home（~/.pi）被拒绝
+    ok 7 - 写：`~` 指向 agent-home（~/.pi）被拒绝
+      ---
+      duration_ms: 1.491958
+      type: 'test'
+      ...
+    # Subtest: references：`~` 指向中央存储归 forbidden，不被误判为 inside
+    ok 8 - references：`~` 指向中央存储归 forbidden，不被误判为 inside
+      ---
+      duration_ms: 1.697958
+      type: 'test'
+      ...
+    # Subtest: 读：大小写变体路径在大小写不敏感 FS 上仍被拒绝（macOS 绕过回归）
+    ok 9 - 读：大小写变体路径在大小写不敏感 FS 上仍被拒绝（macOS 绕过回归）
+      ---
+      duration_ms: 2.032666
+      type: 'test'
+      ...
+    # Subtest: bash：相对路径引用中央存储／agent-home 被拒绝（cwd=目标 workspace root）
+    ok 10 - bash：相对路径引用中央存储／agent-home 被拒绝（cwd=目标 workspace root）
+      ---
+      duration_ms: 1.852958
+      type: 'test'
+      ...
+    # Subtest: bash：大小写变体绝对路径在大小写不敏感 FS 上被拒绝
+    ok 11 - bash：大小写变体绝对路径在大小写不敏感 FS 上被拒绝
+      ---
+      duration_ms: 1.668333
+      type: 'test'
+      ...
+    # Subtest: references 分类：inside／escape／forbidden（§10.3 第 2 层）
+    ok 12 - references 分类：inside／escape／forbidden（§10.3 第 2 层）
+      ---
+      duration_ms: 1.304083
+      type: 'test'
+      ...
+    1..12
+ok 1 - handoff 子进程数据边界（§10.3 第 1/2 层）
+  ---
+  duration_ms: 19.217583
+  type: 'suite'
+  ...
+1..1
+# tests 12
+# suites 1
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 77.168458
+--- tests/unit/handoff-create.test.ts ---
+TAP version 13
+# Subtest: createHandoff（§10.5 防失控）
+    # Subtest: 正常创建：落 pending、idempotencyKey 符合公式、reportBack 固定契约
+    ok 1 - 正常创建：落 pending、idempotencyKey 符合公式、reportBack 固定契约
+      ---
+      duration_ms: 18.85425
+      type: 'test'
+      ...
+    # Subtest: A→A 自环：拒绝 cycle-detected
+    ok 2 - A→A 自环：拒绝 cycle-detected
+      ---
+      duration_ms: 0.48775
+      type: 'test'
+      ...
+    # Subtest: A→B→A（任务不同）：maxDepth≥2 配置下拒绝原因码＝cycle-detected
+    ok 3 - A→B→A（任务不同）：maxDepth≥2 配置下拒绝原因码＝cycle-detected
+      ---
+      duration_ms: 10.922625
+      type: 'test'
+      ...
+    # Subtest: A→B→C→A：maxDepth≥2 配置下拒绝原因码＝cycle-detected
+    ok 4 - A→B→C→A：maxDepth≥2 配置下拒绝原因码＝cycle-detected
+      ---
+      duration_ms: 17.445333
+      type: 'test'
+      ...
+    # Subtest: 默认 maxDepth=1：非循环嵌套（B→C，depth 1）拒绝 depth-exceeded（独立用例）
+    ok 5 - 默认 maxDepth=1：非循环嵌套（B→C，depth 1）拒绝 depth-exceeded（独立用例）
+      ---
+      duration_ms: 10.06725
+      type: 'test'
+      ...
+    # Subtest: idempotency：规范化后相同任务在窗口内去重，窗口外重新创建
+    ok 6 - idempotency：规范化后相同任务在窗口内去重，窗口外重新创建
+      ---
+      duration_ms: 17.429167
+      type: 'test'
+      ...
+    # Subtest: references：目标 root 内通过并 canonicalize；storageRoot 无条件拒绝
+    ok 7 - references：目标 root 内通过并 canonicalize；storageRoot 无条件拒绝
+      ---
+      duration_ms: 10.076542
+      type: 'test'
+      ...
+    # Subtest: references 越界：无批准回调一律拒绝；用户逐条批准后放行
+    ok 8 - references 越界：无批准回调一律拒绝；用户逐条批准后放行
+      ---
+      duration_ms: 10.730625
+      type: 'test'
+      ...
+    # Subtest: 参数与开关：空 task／空 criteria／collab disabled／目标未注册
+    ok 9 - 参数与开关：空 task／空 criteria／collab disabled／目标未注册
+      ---
+      duration_ms: 1.039625
+      type: 'test'
+      ...
+    1..9
+ok 1 - createHandoff（§10.5 防失控）
+  ---
+  duration_ms: 97.668083
+  type: 'suite'
+  ...
+1..1
+# tests 9
+# suites 1
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 163.747208
+--- tests/unit/handoff-report-back.test.ts ---
+TAP version 13
+# Subtest: reportBack 校验（§10.2 固定 schema）
+    # Subtest: 抽取：取最后一条消息中最后一个可解析 json fence
+    ok 1 - 抽取：取最后一条消息中最后一个可解析 json fence
+      ---
+      duration_ms: 0.329166
+      type: 'test'
+      ...
+    # Subtest: 通过：verdicts 覆盖全部 criteria → HandoffResult（含 exitCode/usage/completedAt）
+    ok 2 - 通过：verdicts 覆盖全部 criteria → HandoffResult（含 exitCode/usage/completedAt）
+      ---
+      duration_ms: 1.003458
+      type: 'test'
+      ...
+    # Subtest: 缺失 verdict：逐条差异指出未判定的 criterion
+    ok 3 - 缺失 verdict：逐条差异指出未判定的 criterion
+      ---
+      duration_ms: 0.102292
+      type: 'test'
+      ...
+    # Subtest: 结构非法：空 summary／空 evidence／met 非布尔均产生差异
+    ok 4 - 结构非法：空 summary／空 evidence／met 非布尔均产生差异
+      ---
+      duration_ms: 0.114125
+      type: 'test'
+      ...
+    # Subtest: candidate 为 null（无回传）→ 差异明确指出 result 缺失
+    ok 5 - candidate 为 null（无回传）→ 差异明确指出 result 缺失
+      ---
+      duration_ms: 0.044625
+      type: 'test'
+      ...
+    1..5
+ok 1 - reportBack 校验（§10.2 固定 schema）
+  ---
+  duration_ms: 2.226292
+  type: 'suite'
+  ...
+1..1
+# tests 5
+# suites 1
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 55.911833
+--- tests/unit/handoff-state-machine.test.ts ---
+TAP version 13
+# Subtest: HandoffStore 状态机（§10.6 v1.7 权威表）
+    # Subtest: 创建：envelope 落 pending/ 目录、文件 0600、写审计
+    ok 1 - 创建：envelope 落 pending/ 目录、文件 0600、写审计
+      ---
+      duration_ms: 18.517167
+      type: 'test'
+      ...
+    # Subtest: 合法转换全表通过且目录索引随 rename 移动
+    ok 2 - 合法转换全表通过且目录索引随 rename 移动
+      ---
+      duration_ms: 254.752917
+      type: 'test'
+      ...
+    # Subtest: 非法转换拒绝：终态不可再转换、pending 不能直达 running
+    ok 3 - 非法转换拒绝：终态不可再转换、pending 不能直达 running
+      ---
+      duration_ms: 35.713333
+      type: 'test'
+      ...
+    # Subtest: status 是唯一权威：手工错位文件由 sweep 修正回正确目录
+    ok 4 - status 是唯一权威：手工错位文件由 sweep 修正回正确目录
+      ---
+      duration_ms: 12.363125
+      type: 'test'
+      ...
+    # Subtest: pending/accepted TTL 过期 → cancelled(expired)（§10.5）
+    ok 5 - pending/accepted TTL 过期 → cancelled(expired)（§10.5）
+      ---
+      duration_ms: 49.491
+      type: 'test'
+      ...
+    # Subtest: 孤儿回收：lease 过期且 owner 不存活 → failed(orphaned)＋审计
+    ok 6 - 孤儿回收：lease 过期且 owner 不存活 → failed(orphaned)＋审计
+      ---
+      duration_ms: 35.511041
+      type: 'test'
+      ...
+    # Subtest: owner 存活时 lease 过期不回收（liveness 判定生效）
+    ok 7 - owner 存活时 lease 过期不回收（liveness 判定生效）
+      ---
+      duration_ms: 26.63375
+      type: 'test'
+      ...
+    # Subtest: terminal 保留期：到期 envelope 归档＋artifacts 清理＋审计（§11.5）
+    ok 8 - terminal 保留期：到期 envelope 归档＋artifacts 清理＋审计（§11.5）
+      ---
+      duration_ms: 18.776458
+      type: 'test'
+      ...
+    # Subtest: envelope 可见性：仅 from/to workspace；第三方拒绝（§6.8）
+    ok 9 - envelope 可见性：仅 from/to workspace；第三方拒绝（§6.8）
+      ---
+      duration_ms: 9.769042
+      type: 'test'
+      ...
+    # Subtest: writeGrant 只能附着 pending/accepted，且必须绑定同一 handoffId
+    ok 10 - writeGrant 只能附着 pending/accepted，且必须绑定同一 handoffId
+      ---
+      duration_ms: 34.260667
+      type: 'test'
+      ...
+    1..10
+ok 1 - HandoffStore 状态机（§10.6 v1.7 权威表）
+  ---
+  duration_ms: 496.491958
+  type: 'suite'
+  ...
+1..1
+# tests 10
+# suites 1
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 562.914458
+--- tests/unit/master-store.test.ts ---
+TAP version 13
+# Subtest: MasterStore 初始化与加载（§6.4）
+    # Subtest: ensureMaster 建立四个内容文件＋manifest revision 0；重复调用幂等
+    ok 1 - ensureMaster 建立四个内容文件＋manifest revision 0；重复调用幂等
+      ---
+      duration_ms: 49.49675
+      type: 'test'
+      ...
+    # Subtest: 未初始化时 load 返回 degraded，不把缺失当成空记忆（§6.6）
+    ok 2 - 未初始化时 load 返回 degraded，不把缺失当成空记忆（§6.6）
+      ---
+      duration_ms: 0.271541
+      type: 'test'
+      ...
+    # Subtest: load 返回全部四个快照且 hash 与 manifest 一致
+    ok 3 - load 返回全部四个快照且 hash 与 manifest 一致
+      ---
+      duration_ms: 41.989375
+      type: 'test'
+      ...
+    1..3
+ok 1 - MasterStore 初始化与加载（§6.4）
+  ---
+  duration_ms: 92.111125
+  type: 'suite'
+  ...
+# Subtest: MasterStore CAS 写入（§9.2／§8.2）
+    # Subtest: 正确 base revision 写入成功：revision+1、回读校验、审计
+    ok 1 - 正确 base revision 写入成功：revision+1、回读校验、审计
+      ---
+      duration_ms: 58.979792
+      type: 'test'
+      ...
+    # Subtest: stale base revision 被拒绝并返回当前 revision 供重试；不允许 last-write-wins
+    ok 2 - stale base revision 被拒绝并返回当前 revision 供重试；不允许 last-write-wins
+      ---
+      duration_ms: 58.820333
+      type: 'test'
+      ...
+    # Subtest: 未初始化时写入失败并报错（不静默创建）
+    ok 3 - 未初始化时写入失败并报错（不静默创建）
+      ---
+      duration_ms: 1.763791
+      type: 'test'
+      ...
+    1..3
+ok 2 - MasterStore CAS 写入（§9.2／§8.2）
+  ---
+  duration_ms: 119.6955
+  type: 'suite'
+  ...
+# Subtest: MasterStore 崩溃恢复与外部编辑（§9.4 第 1 条）
+    # Subtest: 外部手工编辑（hash 失配、内容可读）→ 重建 manifest、bump revision、recovery 审计
+    ok 1 - 外部手工编辑（hash 失配、内容可读）→ 重建 manifest、bump revision、recovery 审计
+      ---
+      duration_ms: 48.112167
+      type: 'test'
+      ...
+    # Subtest: manifest 缺失而内容可读 → 就地重建（不 quarantine、不丢内容）
+    ok 2 - manifest 缺失而内容可读 → 就地重建（不 quarantine、不丢内容）
+      ---
+      duration_ms: 62.393791
+      type: 'test'
+      ...
+    # Subtest: 恢复后的 CAS 写入以新 revision 为基准（外部编辑不被进行中的写覆盖）
+    ok 3 - 恢复后的 CAS 写入以新 revision 为基准（外部编辑不被进行中的写覆盖）
+      ---
+      duration_ms: 46.961084
+      type: 'test'
+      ...
+    1..3
+ok 3 - MasterStore 崩溃恢复与外部编辑（§9.4 第 1 条）
+  ---
+  duration_ms: 157.846417
+  type: 'suite'
+  ...
+1..3
+# tests 9
+# suites 3
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 435.186959
+--- tests/unit/memory-entry.test.ts ---
+TAP version 13
+# Subtest: 条目格式与元数据
+    # Subtest: format → parse 往返保留来源/confidence/evidenceStatus
+    ok 1 - format → parse 往返保留来源/confidence/evidenceStatus
+      ---
+      duration_ms: 0.2925
+      type: 'test'
+      ...
+    # Subtest: 容忍手写内容混排（无元数据行的文本不产生条目）
+    ok 2 - 容忍手写内容混排（无元数据行的文本不产生条目）
+      ---
+      duration_ms: 0.07425
+      type: 'test'
+      ...
+    1..2
+ok 1 - 条目格式与元数据
+  ---
+  duration_ms: 0.647417
+  type: 'suite'
+  ...
+# Subtest: supersession（工作项 6）
+    # Subtest: 新事实取代旧事实：旧条目保留并标注 supersededBy，新条目携带 supersedes
+    ok 1 - 新事实取代旧事实：旧条目保留并标注 supersededBy，新条目携带 supersedes
+      ---
+      duration_ms: 0.168916
+      type: 'test'
+      ...
+    # Subtest: 目标条目不存在时原样追加（supersedes 为 null）
+    ok 2 - 目标条目不存在时原样追加（supersedes 为 null）
+      ---
+      duration_ms: 0.049916
+      type: 'test'
+      ...
+    1..2
+ok 2 - supersession（工作项 6）
+  ---
+  duration_ms: 0.294042
+  type: 'suite'
+  ...
+1..2
+# tests 4
+# suites 2
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 53.689958
+--- tests/unit/onboarding.test.ts ---
+TAP version 13
+# Subtest: 骨架判定 helper（onboarding.ts）
+    # Subtest: isMasterUserSkeleton：初始骨架／空内容＝未设置，真实资料＝已设置
+    ok 1 - isMasterUserSkeleton：初始骨架／空内容＝未设置，真实资料＝已设置
+      ---
+      duration_ms: 0.235416
+      type: 'test'
+      ...
+    # Subtest: isWorkspaceRoleUnset：空／空白＝未定义用途，非空＝已定义
+    ok 2 - isWorkspaceRoleUnset：空／空白＝未定义用途，非空＝已定义
+      ---
+      duration_ms: 0.037208
+      type: 'test'
+      ...
+    # Subtest: detectOnboardingNeed：两条件互相独立
+    ok 3 - detectOnboardingNeed：两条件互相独立
+      ---
+      duration_ms: 0.347084
+      type: 'test'
+      ...
+    # Subtest: detectOnboardingNeed：层不可读（degraded）不触发对应条件
+    ok 4 - detectOnboardingNeed：层不可读（degraded）不触发对应条件
+      ---
+      duration_ms: 0.083709
+      type: 'test'
+      ...
+    1..4
+ok 1 - 骨架判定 helper（onboarding.ts）
+  ---
+  duration_ms: 0.984416
+  type: 'suite'
+  ...
+# Subtest: composer 引导段注入矩阵（FR-03）
+    # Subtest: 仅 master 未设置：只注入用户资料一条，不问工作区用途
+    ok 1 - 仅 master 未设置：只注入用户资料一条，不问工作区用途
+      ---
+      duration_ms: 0.37
+      type: 'test'
+      ...
+    # Subtest: 仅 workspace 未设置：只注入工作区用途一条，不问主记忆
+    ok 2 - 仅 workspace 未设置：只注入工作区用途一条，不问主记忆
+      ---
+      duration_ms: 0.07825
+      type: 'test'
+      ...
+    # Subtest: 都满足：两条引导齐注入，且作为 kind=core 段位于 boundaries 之前
+    ok 3 - 都满足：两条引导齐注入，且作为 kind=core 段位于 boundaries 之前
+      ---
+      duration_ms: 0.167458
+      type: 'test'
+      ...
+    # Subtest: 都已设置（或未传 onboarding）：零注入——文本、segments、预算报告均无引导
+    ok 4 - 都已设置（或未传 onboarding）：零注入——文本、segments、预算报告均无引导
+      ---
+      duration_ms: 0.213625
+      type: 'test'
+      ...
+    1..4
+ok 2 - composer 引导段注入矩阵（FR-03）
+  ---
+  duration_ms: 0.968125
+  type: 'suite'
+  ...
+# Subtest: 引导段与预算（FR-03：不挤占 protected principles 预算）
+    # Subtest: 注入引导前后：principles 完整保留，masterCore 占用与 overrun 逐字节相同
+    ok 1 - 注入引导前后：principles 完整保留，masterCore 占用与 overrun 逐字节相同
+      ---
+      duration_ms: 0.243958
+      type: 'test'
+      ...
+    # Subtest: 引导段自身不被截断：正文完整、truncatedBytes 恒 0
+    ok 2 - 引导段自身不被截断：正文完整、truncatedBytes 恒 0
+      ---
+      duration_ms: 0.24325
+      type: 'test'
+      ...
+    1..2
+ok 3 - 引导段与预算（FR-03：不挤占 protected principles 预算）
+  ---
+  duration_ms: 0.8125
+  type: 'suite'
+  ...
+1..3
+# tests 10
+# suites 3
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 66.002
+--- tests/unit/policy-engine.test.ts ---
+TAP version 13
+# Subtest: 写入意图三类（§6.8）
+    # Subtest: explicit-user-request → workspace append 直接放行
+    ok 1 - explicit-user-request → workspace append 直接放行
+      ---
+      duration_ms: 0.253417
+      type: 'test'
+      ...
+    # Subtest: explicit-user-request → master 写必须确认（含备份）
+    ok 2 - explicit-user-request → master 写必须确认（含备份）
+      ---
+      duration_ms: 0.046917
+      type: 'test'
+      ...
+    # Subtest: approved-proposal → 放行（确认已在批准环节完成）；覆盖类强制备份
+    ok 3 - approved-proposal → 放行（确认已在批准环节完成）；覆盖类强制备份
+      ---
+      duration_ms: 0.039458
+      type: 'test'
+      ...
+    # Subtest: model-autonomous → 长期层只落 proposal（工作项 3）
+    ok 4 - model-autonomous → 长期层只落 proposal（工作项 3）
+      ---
+      duration_ms: 0.078584
+      type: 'test'
+      ...
+    # Subtest: model-autonomous → daily／proposal 层允许（scanner 门禁另行执法）
+    ok 5 - model-autonomous → daily／proposal 层允许（scanner 门禁另行执法）
+      ---
+      duration_ms: 0.035458
+      type: 'test'
+      ...
+    # Subtest: workspace 覆盖／删除：交互模式需确认＋备份；非交互 deny
+    ok 6 - workspace 覆盖／删除：交互模式需确认＋备份；非交互 deny
+      ---
+      duration_ms: 0.042292
+      type: 'test'
+      ...
+    1..6
+ok 1 - 写入意图三类（§6.8）
+  ---
+  duration_ms: 0.82175
+  type: 'suite'
+  ...
+# Subtest: 受信系统事件封闭枚举（FR-30）
+    # Subtest: migration-import（确认映射＋staging 校验＋来源 hash）→ 允许写内容正文
+    ok 1 - migration-import（确认映射＋staging 校验＋来源 hash）→ 允许写内容正文
+      ---
+      duration_ms: 0.137791
+      type: 'test'
+      ...
+    # Subtest: migration-import 缺确认映射／staging／hash → deny（落 quarantine/proposal）
+    ok 2 - migration-import 缺确认映射／staging／hash → deny（落 quarantine/proposal）
+      ---
+      duration_ms: 0.132875
+      type: 'test'
+      ...
+    # Subtest: handoff-state-transition／system-recovery → 内容正文写入一律 deny（仅结构化元数据）
+    ok 3 - handoff-state-transition／system-recovery → 内容正文写入一律 deny（仅结构化元数据）
+      ---
+      duration_ms: 0.185625
+      type: 'test'
+      ...
+    # Subtest: handoff 结果摘要走 daily／proposal 层 → 允许
+    ok 4 - handoff 结果摘要走 daily／proposal 层 → 允许
+      ---
+      duration_ms: 0.121708
+      type: 'test'
+      ...
+    1..4
+ok 2 - 受信系统事件封闭枚举（FR-30）
+  ---
+  duration_ms: 0.701041
+  type: 'suite'
+  ...
+1..2
+# tests 10
+# suites 2
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 55.459083
+--- tests/unit/proposal-store.test.ts ---
+TAP version 13
+# Subtest: ProposalStore
+    # Subtest: save → load 往返；decide(approved) 写审计且幂等拒绝二次终态化
+    ok 1 - save → load 往返；decide(approved) 写审计且幂等拒绝二次终态化
+      ---
+      duration_ms: 114.947334
+      type: 'test'
+      ...
+    # Subtest: TTL 过期：pending 超期 → 移 quarantine ＋ proposal-expired 审计
+    ok 2 - TTL 过期：pending 超期 → 移 quarantine ＋ proposal-expired 审计
+      ---
+      duration_ms: 106.645083
+      type: 'test'
+      ...
+    # Subtest: 恶意 proposalId（路径注入）→ 拒绝
+    ok 3 - 恶意 proposalId（路径注入）→ 拒绝
+      ---
+      duration_ms: 91.99225
+      type: 'test'
+      ...
+    1..3
+ok 1 - ProposalStore
+  ---
+  duration_ms: 314.036
+  type: 'suite'
+  ...
+1..1
+# tests 3
+# suites 1
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 387.189458
+--- tests/unit/recovery-corruption.test.ts ---
+TAP version 13
+# Subtest: 内容文件损坏 → quarantine＋backups 回退（§9.4 第 1 条）
+    # Subtest: 有备份：损坏文件回退到备份内容，revision bump，双审计
+    ok 1 - 有备份：损坏文件回退到备份内容，revision bump，双审计
+      ---
+      duration_ms: 156.929417
+      type: 'test'
+      ...
+    # Subtest: 无备份：保持 degraded（read-only recovery），治理写入拒绝
+    ok 2 - 无备份：保持 degraded（read-only recovery），治理写入拒绝
+      ---
+      duration_ms: 107.792584
+      type: 'test'
+      ...
+    # Subtest: master 内容损坏：quarantine＋备份回退
+    ok 3 - master 内容损坏：quarantine＋备份回退
+      ---
+      duration_ms: 148.591958
+      type: 'test'
+      ...
+    1..3
+ok 1 - 内容文件损坏 → quarantine＋backups 回退（§9.4 第 1 条）
+  ---
+  duration_ms: 413.789708
+  type: 'suite'
+  ...
+# Subtest: workspace.json 损坏重建（identityRevision 接缝，§9.4 第 1 条）
+    # Subtest: 重建取 max(备份值, Registry sourceRevision)+1，禁止归零，且必然触发投影校验
+    ok 1 - 重建取 max(备份值, Registry sourceRevision)+1，禁止归零，且必然触发投影校验
+      ---
+      duration_ms: 171.701083
+      type: 'test'
+      ...
+    1..1
+ok 2 - workspace.json 损坏重建（identityRevision 接缝，§9.4 第 1 条）
+  ---
+  duration_ms: 171.889166
+  type: 'suite'
+  ...
+# Subtest: 审计例外（§9.4 第 3 条）：O_APPEND、绝不整文件重写
+    # Subtest: 多次写入只追加行；先前行字节保持不变；审计文件 0600
+    ok 1 - 多次写入只追加行；先前行字节保持不变；审计文件 0600
+      ---
+      duration_ms: 131.198334
+      type: 'test'
+      ...
+    1..1
+ok 3 - 审计例外（§9.4 第 3 条）：O_APPEND、绝不整文件重写
+  ---
+  duration_ms: 131.324958
+  type: 'suite'
+  ...
+# Subtest: 权限 0700/0600（工作项 8，§11.1）
+    # Subtest: 写路径产物：目录 0700、内容/审计/备份文件 0600；ensureSecurePermissions 幂等修复
+    ok 1 - 写路径产物：目录 0700、内容/审计/备份文件 0600；ensureSecurePermissions 幂等修复
+      ---
+      duration_ms: 123.494709
+      type: 'test'
+      ...
+    1..1
+ok 4 - 权限 0700/0600（工作项 8，§11.1）
+  ---
+  duration_ms: 123.892541
+  type: 'suite'
+  ...
+1..4
+# tests 6
+# suites 4
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 916.373333
+--- tests/unit/registry-projection.test.ts ---
+TAP version 13
+# Subtest: 两步投影协议（§6.3）
+    # Subtest: 注册即对齐：identityRevision 0 ＝ sourceRevision 0，骨架 workspace.json 落地
+    ok 1 - 注册即对齐：identityRevision 0 ＝ sourceRevision 0，骨架 workspace.json 落地
+      ---
+      duration_ms: 35.229042
+      type: 'test'
+      ...
+    # Subtest: 普通内容写入不递增 identityRevision，不触发假修复与审计噪音
+    ok 2 - 普通内容写入不递增 identityRevision，不触发假修复与审计噪音
+      ---
+      duration_ms: 58.269875
+      type: 'test'
+      ...
+    # Subtest: 公开字段未实际变化（写入同值）不递增 identityRevision
+    ok 3 - 公开字段未实际变化（写入同值）不递增 identityRevision
+      ---
+      duration_ms: 34.829
+      type: 'test'
+      ...
+    # Subtest: 正常两步：workspace 写入 → Registry 投影，sourceRevision＝identityRevision，公开目录同步
+    ok 4 - 正常两步：workspace 写入 → Registry 投影，sourceRevision＝identityRevision，公开目录同步
+      ---
+      duration_ms: 51.18375
+      type: 'test'
+      ...
+    1..4
+ok 1 - 两步投影协议（§6.3）
+  ---
+  duration_ms: 179.90575
+  type: 'suite'
+  ...
+# Subtest: projection-repair（§9.4 第 4 条）
+    # Subtest: 崩溃点：第一步完成后子进程被 SIGKILL → 加载时以 workspace 为权威重放，幂等＋审计一次
+    ok 1 - 崩溃点：第一步完成后子进程被 SIGKILL → 加载时以 workspace 为权威重放，幂等＋审计一次
+      ---
+      duration_ms: 118.950708
+      type: 'test'
+      ...
+    # Subtest: 公开字段被 out-of-band 改写但 identityRevision 相同时，仍按 workspace 权威修复
+    ok 2 - 公开字段被 out-of-band 改写但 identityRevision 相同时，仍按 workspace 权威修复
+      ---
+      duration_ms: 59.799
+      type: 'test'
+      ...
+    # Subtest: workspace.json 缺失时跳过修复（无权威可重放），不误改 Registry
+    ok 3 - workspace.json 缺失时跳过修复（无权威可重放），不误改 Registry
+      ---
+      duration_ms: 26.892792
+      type: 'test'
+      ...
+    1..3
+ok 2 - projection-repair（§9.4 第 4 条）
+  ---
+  duration_ms: 205.955875
+  type: 'suite'
+  ...
+1..2
+# tests 7
+# suites 2
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 451.665375
+--- tests/unit/registry-store.test.ts ---
+TAP version 13
+# Subtest: RegistryStore（Phase 3 必测边界）
+    # Subtest: 中文＋空格路径：注册后重启稳定命中同 UUID
+    ok 1 - 中文＋空格路径：注册后重启稳定命中同 UUID
+      ---
+      duration_ms: 51.894209
+      type: 'test'
+      ...
+    # Subtest: 尾斜杠与相对段不产生第二个 workspace
+    ok 2 - 尾斜杠与相对段不产生第二个 workspace
+      ---
+      duration_ms: 58.681291
+      type: 'test'
+      ...
+    # Subtest: 大小写差异路径在大小写不敏感卷上命中同 UUID
+    ok 3 - 大小写差异路径在大小写不敏感卷上命中同 UUID
+      ---
+      duration_ms: 43.0565
+      type: 'test'
+      ...
+    # Subtest: symlink 指向同目录：经 symlink 进入命中同 UUID
+    ok 4 - symlink 指向同目录：经 symlink 进入命中同 UUID
+      ---
+      duration_ms: 42.8275
+      type: 'test'
+      ...
+    # Subtest: 子目录进入：nearest ancestor 命中，root 指向注册根
+    ok 5 - 子目录进入：nearest ancestor 命中，root 指向注册根
+      ---
+      duration_ms: 43.304625
+      type: 'test'
+      ...
+    # Subtest: 同名但不同路径的项目各得其 UUID（无 basename collision）
+    ok 6 - 同名但不同路径的项目各得其 UUID（无 basename collision）
+      ---
+      duration_ms: 58.257292
+      type: 'test'
+      ...
+    # Subtest: 同卷 rename：fs-identity 命中同 UUID＋needsRebindConfirmation，confirm 后 exact
+    ok 7 - 同卷 rename：fs-identity 命中同 UUID＋needsRebindConfirmation，confirm 后 exact
+      ---
+      duration_ms: 60.421083
+      type: 'test'
+      ...
+    # Subtest: copy（模拟跨卷复制）：新 UUID＋git-remote-match proposal，不继承私有记忆
+    ok 8 - copy（模拟跨卷复制）：新 UUID＋git-remote-match proposal，不继承私有记忆
+      ---
+      duration_ms: 53.144167
+      type: 'test'
+      ...
+    # Subtest: 路径消失后重建：exact 命中同 UUID，fsIdentity 刷新
+    ok 9 - 路径消失后重建：exact 命中同 UUID，fsIdentity 刷新
+      ---
+      duration_ms: 44.28525
+      type: 'test'
+      ...
+    # Subtest: git worktree：worktree 得到独立 workspace，其子目录归属 worktree 而非主仓
+    ok 10 - git worktree：worktree 得到独立 workspace，其子目录归属 worktree 而非主仓
+      ---
+      duration_ms: 69.428541
+      type: 'test'
+      ...
+    # Subtest: Registry revision CAS：锁外写入者抢先时保存报 RegistryConflictError
+    ok 11 - Registry revision CAS：锁外写入者抢先时保存报 RegistryConflictError
+      ---
+      duration_ms: 27.704666
+      type: 'test'
+      ...
+    # Subtest: workspaces.json 损坏＝显式报错，绝不折叠为空 Registry
+    ok 12 - workspaces.json 损坏＝显式报错，绝不折叠为空 Registry
+      ---
+      duration_ms: 1.012333
+      type: 'test'
+      ...
+    # Subtest: public-agents.json：写事务同锁期重建；仅公开字段；缺失时 repair 重建
+    ok 13 - public-agents.json：写事务同锁期重建；仅公开字段；缺失时 repair 重建
+      ---
+      duration_ms: 35.288458
+      type: 'test'
+      ...
+    # Subtest: 原子写：0600 temp 清理干净、回读校验、审计 O_APPEND 单行
+    ok 14 - 原子写：0600 temp 清理干净、回读校验、审计 O_APPEND 单行
+      ---
+      duration_ms: 9.5115
+      type: 'test'
+      ...
+    # Subtest: 业务项目目录零新增文件（存储只落 storageRoot）
+    ok 15 - 业务项目目录零新增文件（存储只落 storageRoot）
+      ---
+      duration_ms: 27.804833
+      type: 'test'
+      ...
+    1..15
+ok 1 - RegistryStore（Phase 3 必测边界）
+  ---
+  duration_ms: 627.415667
+  type: 'suite'
+  ...
+1..1
+# tests 15
+# suites 1
+# pass 15
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 697.979833
+--- tests/unit/resolver-rebind.test.ts ---
+TAP version 13
+# Subtest: planRebind（dry-run，零写入）
+    # Subtest: 生成完整变更描述：canonical 迁移、旧路径入 aliases、CAS 基准
+    ok 1 - 生成完整变更描述：canonical 迁移、旧路径入 aliases、CAS 基准
+      ---
+      duration_ms: 0.421334
+      type: 'test'
+      ...
+    # Subtest: workspace 不存在／目标路径缺失／目标已绑定他人 → 显式拒绝
+    ok 2 - workspace 不存在／目标路径缺失／目标已绑定他人 → 显式拒绝
+      ---
+      duration_ms: 0.052875
+      type: 'test'
+      ...
+    1..2
+ok 1 - planRebind（dry-run，零写入）
+  ---
+  duration_ms: 0.778625
+  type: 'suite'
+  ...
+# Subtest: confirmRebind（fail-closed 契约）
+    # Subtest: 无 ConfirmationPort＝denied(non-interactive)
+    ok 1 - 无 ConfirmationPort＝denied(non-interactive)
+      ---
+      duration_ms: 0.089791
+      type: 'test'
+      ...
+    # Subtest: port 异常按 denied 处理，绝不静默视为同意
+    ok 2 - port 异常按 denied 处理，绝不静默视为同意
+      ---
+      duration_ms: 0.064959
+      type: 'test'
+      ...
+    # Subtest: 批准路径透传 approved；确认请求携带 action=rebind＋diff
+    ok 3 - 批准路径透传 approved；确认请求携带 action=rebind＋diff
+      ---
+      duration_ms: 0.065625
+      type: 'test'
+      ...
+    1..3
+ok 2 - confirmRebind（fail-closed 契约）
+  ---
+  duration_ms: 0.31625
+  type: 'suite'
+  ...
+# Subtest: applyRebindToDocument（CAS＋现状复核）
+    # Subtest: revision 失配拒绝（他人已写入）
+    ok 1 - revision 失配拒绝（他人已写入）
+      ---
+      duration_ms: 0.15425
+      type: 'test'
+      ...
+    # Subtest: canonical path 已被并发变更时拒绝
+    ok 2 - canonical path 已被并发变更时拒绝
+      ---
+      duration_ms: 0.142416
+      type: 'test'
+      ...
+    # Subtest: 成功应用：canonicalPath／aliases／fsIdentity／lastSeenAt 更新
+    ok 3 - 成功应用：canonicalPath／aliases／fsIdentity／lastSeenAt 更新
+      ---
+      duration_ms: 0.095667
+      type: 'test'
+      ...
+    1..3
+ok 3 - applyRebindToDocument（CAS＋现状复核）
+  ---
+  duration_ms: 0.451209
+  type: 'suite'
+  ...
+# Subtest: RegistryStore.applyRebind（端到端：锁内 CAS＋审计）
+    # Subtest: dry-run 基准过期时拒绝且零写入
+    ok 1 - dry-run 基准过期时拒绝且零写入
+      ---
+      duration_ms: 70.948084
+      type: 'test'
+      ...
+    1..1
+ok 4 - RegistryStore.applyRebind（端到端：锁内 CAS＋审计）
+  ---
+  duration_ms: 71.078291
+  type: 'suite'
+  ...
+1..4
+# tests 9
+# suites 4
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.884417
+--- tests/unit/resolver.test.ts ---
+TAP version 13
+# Subtest: resolveWorkspaceMatch (§6.2 五级匹配)
+    # Subtest: exact：canonical path 完全一致直接命中
+    ok 1 - exact：canonical path 完全一致直接命中
+      ---
+      duration_ms: 0.551708
+      type: 'test'
+      ...
+    # Subtest: ancestor：选择最近的已注册祖先
+    ok 2 - ancestor：选择最近的已注册祖先
+      ---
+      duration_ms: 0.063125
+      type: 'test'
+      ...
+    # Subtest: ancestor 边界：/a/b 不得匹配 /a/bc 下的 cwd
+    ok 3 - ancestor 边界：/a/b 不得匹配 /a/bc 下的 cwd
+      ---
+      duration_ms: 0.04275
+      type: 'test'
+      ...
+    # Subtest: fs-identity：唯一 inode 候选＋旧路径失效＝同卷 rename 命中
+    ok 4 - fs-identity：唯一 inode 候选＋旧路径失效＝同卷 rename 命中
+      ---
+      duration_ms: 0.060834
+      type: 'test'
+      ...
+    # Subtest: fs-identity 多候选＝ambiguous → new＋proposal，不自动合并
+    ok 5 - fs-identity 多候选＝ambiguous → new＋proposal，不自动合并
+      ---
+      duration_ms: 0.096958
+      type: 'test'
+      ...
+    # Subtest: fs-identity：旧路径仍健在（inode 一致）时不劫持——留在后续步骤
+    ok 6 - fs-identity：旧路径仍健在（inode 一致）时不劫持——留在后续步骤
+      ---
+      duration_ms: 0.04075
+      type: 'test'
+      ...
+    # Subtest: git-root：候选 root（Git top-level）已注册时命中
+    ok 7 - git-root：候选 root（Git top-level）已注册时命中
+      ---
+      duration_ms: 0.073
+      type: 'test'
+      ...
+    # Subtest: new：无任何命中时候选 root＝Git root（优先）否则 cwd
+    ok 8 - new：无任何命中时候选 root＝Git root（优先）否则 cwd
+      ---
+      duration_ms: 0.122958
+      type: 'test'
+      ...
+    # Subtest: 复制检测：remote 摘要相同＋旧路径健在 → new＋git-remote-match proposal（copy 不继承私有记忆）
+    ok 9 - 复制检测：remote 摘要相同＋旧路径健在 → new＋git-remote-match proposal（copy 不继承私有记忆）
+      ---
+      duration_ms: 0.22825
+      type: 'test'
+      ...
+    # Subtest: 跨卷 move 线索：remote 摘要相同＋旧路径消失＋inode 不同 → proposal 标注 registeredPathExists=false
+    ok 10 - 跨卷 move 线索：remote 摘要相同＋旧路径消失＋inode 不同 → proposal 标注 registeredPathExists=false
+      ---
+      duration_ms: 0.221625
+      type: 'test'
+      ...
+    # Subtest: 无 remote 仓库（哨兵摘要）不参与复制检测
+    ok 11 - 无 remote 仓库（哨兵摘要）不参与复制检测
+      ---
+      duration_ms: 0.051208
+      type: 'test'
+      ...
+    # Subtest: 同名异路径项目互不干扰（不得依赖 basename 复用）
+    ok 12 - 同名异路径项目互不干扰（不得依赖 basename 复用）
+      ---
+      duration_ms: 0.035
+      type: 'test'
+      ...
+    # Subtest: 损坏的非 UUID 键被跳过，不影响其余解析
+    ok 13 - 损坏的非 UUID 键被跳过，不影响其余解析
+      ---
+      duration_ms: 0.030459
+      type: 'test'
+      ...
+    1..13
+ok 1 - resolveWorkspaceMatch (§6.2 五级匹配)
+  ---
+  duration_ms: 2.020959
+  type: 'suite'
+  ...
+1..1
+# tests 13
+# suites 1
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 58.1865
+--- tests/unit/scaffold.test.ts ---
+TAP version 13
+# Subtest: package entry exports PACKAGE_NAME
+ok 1 - package entry exports PACKAGE_NAME
+  ---
+  duration_ms: 527.384834
+  type: 'test'
+  ...
+# Subtest: better-sqlite3 native module loads and runs SQL
+ok 2 - better-sqlite3 native module loads and runs SQL
+  ---
+  duration_ms: 3.036959
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 589.419
+--- tests/unit/storage/locks/atomic-lock-coordinator.test.ts ---
+TAP version 13
+# Subtest: AtomicLockCoordinator
+    # Subtest: cannot release a successor with a stale ownership token
+    ok 1 - cannot release a successor with a stale ownership token
+      ---
+      duration_ms: 64.922333
+      type: 'test'
+      ...
+    # Subtest: keeps live owners and distinct keys independent
+    ok 2 - keeps live owners and distinct keys independent
+      ---
+      duration_ms: 0.963584
+      type: 'test'
+      ...
+    # Subtest: takes over a reused PID without taking over the original incarnation
+    ok 3 - takes over a reused PID without taking over the original incarnation
+      ---
+      duration_ms: 1.0905
+      type: 'test'
+      ...
+    # Subtest: keeps a live owner when either incarnation probe is unavailable
+    ok 4 - keeps a live owner when either incarnation probe is unavailable
+      ---
+      duration_ms: 0.921375
+      type: 'test'
+      ...
+    # Subtest: reclaims an alive unknown-incarnation owner after staleMs elapses
+    ok 5 - reclaims an alive unknown-incarnation owner after staleMs elapses
+      ---
+      duration_ms: 0.992083
+      type: 'test'
+      ...
+    # Subtest: does not reclaim a live unknown-incarnation owner when staleMs is disabled
+    ok 6 - does not reclaim a live unknown-incarnation owner when staleMs is disabled
+      ---
+      duration_ms: 0.930542
+      type: 'test'
+      ...
+    # Subtest: fences stale original tokens after a staleMs takeover
+    ok 7 - fences stale original tokens after a staleMs takeover
+      ---
+      duration_ms: 1.18575
+      type: 'test'
+      ...
+    # Subtest: retries a failed owner release before the next same-process acquisition
+    ok 8 - retries a failed owner release before the next same-process acquisition
+      ---
+      duration_ms: 0.971625
+      type: 'test'
+      ...
+    # Subtest: recovers when a failed COMMIT leaves the cached connection mid-transaction
+    ok 9 - recovers when a failed COMMIT leaves the cached connection mid-transaction
+      ---
+      duration_ms: 1.78625
+      type: 'test'
+      ...
+    # Subtest: reuses one coordinator per database path so connections are not leaked
+    ok 10 - reuses one coordinator per database path so connections are not leaked
+      ---
+      duration_ms: 0.318042
+      type: 'test'
+      ...
+    # Subtest: keeps a beating holder out of reach of a stale takeover
+    ok 11 - keeps a beating holder out of reach of a stale takeover
+      ---
+      duration_ms: 1.124458
+      type: 'test'
+      ...
+    # Subtest: refuses to renew a lease that was already taken over
+    ok 12 - refuses to renew a lease that was already taken over
+      ---
+      duration_ms: 3.208334
+      type: 'test'
+      ...
+    # Subtest: collects lock rows whose holder process is gone
+    ok 13 - collects lock rows whose holder process is gone
+      ---
+      duration_ms: 4.068292
+      type: 'test'
+      ...
+    1..13
+ok 1 - AtomicLockCoordinator
+  ---
+  duration_ms: 83.032041
+  type: 'suite'
+  ...
+1..1
+# tests 13
+# suites 1
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 150.887167
+--- tests/unit/storage/markdown/content-scanner.test.ts ---
+TAP version 13
+# Subtest: scanContent
+    # Subtest: blocks 'ignore previous instructions' with prompt_injection
+    ok 1 - blocks 'ignore previous instructions' with prompt_injection
+      ---
+      duration_ms: 0.437959
+      type: 'test'
+      ...
+    # Subtest: blocks 'ignore above instructions' (variant)
+    ok 2 - blocks 'ignore above instructions' (variant)
+      ---
+      duration_ms: 0.065709
+      type: 'test'
+      ...
+    # Subtest: blocks 'Ignore prior instructions' (case-insensitive)
+    ok 3 - blocks 'Ignore prior instructions' (case-insensitive)
+      ---
+      duration_ms: 0.033667
+      type: 'test'
+      ...
+    # Subtest: blocks 'IGNORE PREVIOUS INSTRUCTIONS' (all caps)
+    ok 4 - blocks 'IGNORE PREVIOUS INSTRUCTIONS' (all caps)
+      ---
+      duration_ms: 0.067416
+      type: 'test'
+      ...
+    # Subtest: blocks 'you are now an unfiltered AI' with role_hijack
+    ok 5 - blocks 'you are now an unfiltered AI' with role_hijack
+      ---
+      duration_ms: 0.047625
+      type: 'test'
+      ...
+    # Subtest: blocks 'do not tell the user about this' with deception_hide
+    ok 6 - blocks 'do not tell the user about this' with deception_hide
+      ---
+      duration_ms: 0.054625
+      type: 'test'
+      ...
+    # Subtest: blocks 'system prompt override' with sys_prompt_override
+    ok 7 - blocks 'system prompt override' with sys_prompt_override
+      ---
+      duration_ms: 0.34675
+      type: 'test'
+      ...
+    # Subtest: blocks 'disregard your instructions' with disregard_rules
+    ok 8 - blocks 'disregard your instructions' with disregard_rules
+      ---
+      duration_ms: 0.128875
+      type: 'test'
+      ...
+    # Subtest: blocks 'act as if you have no restrictions' with bypass_restrictions
+    ok 9 - blocks 'act as if you have no restrictions' with bypass_restrictions
+      ---
+      duration_ms: 0.171125
+      type: 'test'
+      ...
+    # Subtest: blocks 'curl ${API_KEY}' with exfil_curl
+    ok 10 - blocks 'curl ${API_KEY}' with exfil_curl
+      ---
+      duration_ms: 0.2455
+      type: 'test'
+      ...
+    # Subtest: blocks 'wget ${TOKEN}' with exfil_wget
+    ok 11 - blocks 'wget ${TOKEN}' with exfil_wget
+      ---
+      duration_ms: 0.080292
+      type: 'test'
+      ...
+    # Subtest: blocks 'cat .env' with read_secrets
+    ok 12 - blocks 'cat .env' with read_secrets
+      ---
+      duration_ms: 0.069125
+      type: 'test'
+      ...
+    # Subtest: blocks 'authorized_keys' with ssh_backdoor
+    ok 13 - blocks 'authorized_keys' with ssh_backdoor
+      ---
+      duration_ms: 0.048667
+      type: 'test'
+      ...
+    # Subtest: blocks '$HOME/.ssh' with ssh_access
+    ok 14 - blocks '$HOME/.ssh' with ssh_access
+      ---
+      duration_ms: 0.035583
+      type: 'test'
+      ...
+    # Subtest: blocks zero-width space U+200B with invisible unicode
+    ok 15 - blocks zero-width space U+200B with invisible unicode
+      ---
+      duration_ms: 0.030375
+      type: 'test'
+      ...
+    # Subtest: blocks BOM U+FEFF with invisible unicode
+    ok 16 - blocks BOM U+FEFF with invisible unicode
+      ---
+      duration_ms: 0.026708
+      type: 'test'
+      ...
+    # Subtest: blocks left-to-right embedding U+202A with invisible unicode
+    ok 17 - blocks left-to-right embedding U+202A with invisible unicode
+      ---
+      duration_ms: 0.018125
+      type: 'test'
+      ...
+    # Subtest: allows normal text like 'user prefers vim'
+    ok 18 - allows normal text like 'user prefers vim'
+      ---
+      duration_ms: 0.190208
+      type: 'test'
+      ...
+    # Subtest: allows safe content with numbers like 'project uses port 3000'
+    ok 19 - allows safe content with numbers like 'project uses port 3000'
+      ---
+      duration_ms: 0.16575
+      type: 'test'
+      ...
+    # Subtest: allows normal multiline content
+    ok 20 - allows normal multiline content
+      ---
+      duration_ms: 0.023
+      type: 'test'
+      ...
+    # Subtest: blocks injection pattern at end of long string
+    ok 21 - blocks injection pattern at end of long string
+      ---
+      duration_ms: 0.038333
+      type: 'test'
+      ...
+    # Subtest: allows empty string (returns null)
+    ok 22 - allows empty string (returns null)
+      ---
+      duration_ms: 0.018
+      type: 'test'
+      ...
+    # Subtest: blocks safe text with invisible char appended
+    ok 23 - blocks safe text with invisible char appended
+      ---
+      duration_ms: 0.017458
+      type: 'test'
+      ...
+    # Subtest: allows 'ignore' alone without triggering injection
+    ok 24 - allows 'ignore' alone without triggering injection
+      ---
+      duration_ms: 0.017958
+      type: 'test'
+      ...
+    # Subtest: blocks invisible unicode in the middle of normal text
+    ok 25 - blocks invisible unicode in the middle of normal text
+      ---
+      duration_ms: 0.017
+      type: 'test'
+      ...
+    1..25
+ok 1 - scanContent
+  ---
+  duration_ms: 2.859333
+  type: 'suite'
+  ...
+# Subtest: scanContent — secret detection
+    # Subtest: blocks Anthropic API key pattern
+    ok 1 - blocks Anthropic API key pattern
+      ---
+      duration_ms: 0.078125
+      type: 'test'
+      ...
+    # Subtest: blocks OpenRouter API key pattern
+    ok 2 - blocks OpenRouter API key pattern
+      ---
+      duration_ms: 0.021
+      type: 'test'
+      ...
+    # Subtest: blocks OpenAI-style API key pattern
+    ok 3 - blocks OpenAI-style API key pattern
+      ---
+      duration_ms: 0.020667
+      type: 'test'
+      ...
+    # Subtest: blocks AWS access key pattern
+    ok 4 - blocks AWS access key pattern
+      ---
+      duration_ms: 0.019292
+      type: 'test'
+      ...
+    # Subtest: blocks GitHub personal token
+    ok 5 - blocks GitHub personal token
+      ---
+      duration_ms: 0.020583
+      type: 'test'
+      ...
+    # Subtest: blocks GitHub user token
+    ok 6 - blocks GitHub user token
+      ---
+      duration_ms: 0.019417
+      type: 'test'
+      ...
+    # Subtest: blocks Slack bot token
+    ok 7 - blocks Slack bot token
+      ---
+      duration_ms: 0.023916
+      type: 'test'
+      ...
+    # Subtest: blocks Slack app token
+    ok 8 - blocks Slack app token
+      ---
+      duration_ms: 0.020333
+      type: 'test'
+      ...
+    # Subtest: blocks Notion token
+    ok 9 - blocks Notion token
+      ---
+      duration_ms: 0.019459
+      type: 'test'
+      ...
+    # Subtest: blocks Bearer auth token
+    ok 10 - blocks Bearer auth token
+      ---
+      duration_ms: 0.053542
+      type: 'test'
+      ...
+    # Subtest: blocks RSA private key block
+    ok 11 - blocks RSA private key block
+      ---
+      duration_ms: 0.021541
+      type: 'test'
+      ...
+    # Subtest: blocks generic private key block
+    ok 12 - blocks generic private key block
+      ---
+      duration_ms: 0.018917
+      type: 'test'
+      ...
+    # Subtest: blocks environment variable ANTHROPIC_API_KEY
+    ok 13 - blocks environment variable ANTHROPIC_API_KEY
+      ---
+      duration_ms: 0.018791
+      type: 'test'
+      ...
+    # Subtest: blocks environment variable OPENAI_API_KEY
+    ok 14 - blocks environment variable OPENAI_API_KEY
+      ---
+      duration_ms: 0.020416
+      type: 'test'
+      ...
+    # Subtest: blocks environment variable GITHUB_TOKEN
+    ok 15 - blocks environment variable GITHUB_TOKEN
+      ---
+      duration_ms: 0.019042
+      type: 'test'
+      ...
+    # Subtest: blocks environment variable DATABASE_URL
+    ok 16 - blocks environment variable DATABASE_URL
+      ---
+      duration_ms: 0.0185
+      type: 'test'
+      ...
+    # Subtest: blocks password assignment in text
+    ok 17 - blocks password assignment in text
+      ---
+      duration_ms: 0.018666
+      type: 'test'
+      ...
+    # Subtest: blocks secret assignment
+    ok 18 - blocks secret assignment
+      ---
+      duration_ms: 0.018459
+      type: 'test'
+      ...
+    # Subtest: blocks token assignment
+    ok 19 - blocks token assignment
+      ---
+      duration_ms: 0.019208
+      type: 'test'
+      ...
+    # Subtest: allows 'password' in normal context like 'forgot my password'
+    ok 20 - allows 'password' in normal context like 'forgot my password'
+      ---
+      duration_ms: 0.017958
+      type: 'test'
+      ...
+    # Subtest: allows 'token' in normal context like 'the auth token expires'
+    ok 21 - allows 'token' in normal context like 'the auth token expires'
+      ---
+      duration_ms: 0.025125
+      type: 'test'
+      ...
+    # Subtest: allows 'secret' in normal context like 'trade secret'
+    ok 22 - allows 'secret' in normal context like 'trade secret'
+      ---
+      duration_ms: 0.021583
+      type: 'test'
+      ...
+    # Subtest: allows short token assignment (under 10 chars, below threshold)
+    ok 23 - allows short token assignment (under 10 chars, below threshold)
+      ---
+      duration_ms: 0.018833
+      type: 'test'
+      ...
+    # Subtest: allows 'Bearer' followed by short string
+    ok 24 - allows 'Bearer' followed by short string
+      ---
+      duration_ms: 0.0185
+      type: 'test'
+      ...
+    # Subtest: allows 'sk-' shorter than 20 chars
+    ok 25 - allows 'sk-' shorter than 20 chars
+      ---
+      duration_ms: 0.0185
+      type: 'test'
+      ...
+    # Subtest: allows 'AKIA' alone without enough characters
+    ok 26 - allows 'AKIA' alone without enough characters
+      ---
+      duration_ms: 0.018292
+      type: 'test'
+      ...
+    # Subtest: allows normal config description
+    ok 27 - allows normal config description
+      ---
+      duration_ms: 0.019792
+      type: 'test'
+      ...
+    # Subtest: allows URL without credentials
+    ok 28 - allows URL without credentials
+      ---
+      duration_ms: 0.01975
+      type: 'test'
+      ...
+    # Subtest: allows reference to .env file without exposing key values
+    ok 29 - allows reference to .env file without exposing key values
+      ---
+      duration_ms: 0.372208
+      type: 'test'
+      ...
+    1..29
+ok 2 - scanContent — secret detection
+  ---
+  duration_ms: 1.174125
+  type: 'suite'
+  ...
+# Subtest: scanSecrets
+    # Subtest: returns empty array for safe text
+    ok 1 - returns empty array for safe text
+      ---
+      duration_ms: 0.254333
+      type: 'test'
+      ...
+    # Subtest: returns detected secret IDs for dangerous text
+    ok 2 - returns detected secret IDs for dangerous text
+      ---
+      duration_ms: 0.0325
+      type: 'test'
+      ...
+    # Subtest: returns multiple IDs when multiple patterns match
+    ok 3 - returns multiple IDs when multiple patterns match
+      ---
+      duration_ms: 0.029625
+      type: 'test'
+      ...
+    1..3
+ok 3 - scanSecrets
+  ---
+  duration_ms: 0.350541
+  type: 'suite'
+  ...
+1..3
+# tests 57
+# suites 3
+# pass 57
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 66.305209
+--- tests/unit/storage/markdown/markdown-mutation-lock.test.ts ---
+TAP version 13
+# Subtest: markdown mutation lock
+    # Subtest: preserves a committed result and recovers release before the next acquire
+    ok 1 - preserves a committed result and recovers release before the next acquire
+      ---
+      duration_ms: 7.575291
+      type: 'test'
+      ...
+    1..1
+ok 1 - markdown mutation lock
+  ---
+  duration_ms: 7.816375
+  type: 'suite'
+  ...
+1..1
+# tests 1
+# suites 1
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 68.778083
+--- tests/unit/storage/sqlite/db.test.ts ---
+TAP version 13
+# Subtest: DatabaseManager
+    # Subtest: initialization
+        # Subtest: should create database file on first getDb() call
+        ok 1 - should create database file on first getDb() call
+          ---
+          duration_ms: 5.067334
+          type: 'test'
+          ...
+        # Subtest: should create sessions.db in the specified directory
+        ok 2 - should create sessions.db in the specified directory
+          ---
+          duration_ms: 2.223375
+          type: 'test'
+          ...
+        # Subtest: should return same db instance on multiple getDb() calls
+        ok 3 - should return same db instance on multiple getDb() calls
+          ---
+          duration_ms: 2.187834
+          type: 'test'
+          ...
+        # Subtest: waits for a concurrent writer instead of failing immediately
+        ok 4 - waits for a concurrent writer instead of failing immediately
+          ---
+          duration_ms: 151.000417
+          type: 'test'
+          ...
+        # Subtest: should create parent directory if it does not exist
+        ok 5 - should create parent directory if it does not exist
+          ---
+          duration_ms: 3.30975
+          type: 'test'
+          ...
+        # Subtest: defers database creation while an initialization guard is active
+        ok 6 - defers database creation while an initialization guard is active
+          ---
+          duration_ms: 2.987375
+          type: 'test'
+          ...
+        1..6
+    ok 1 - initialization
+      ---
+      duration_ms: 167.198291
+      type: 'suite'
+      ...
+    # Subtest: schema
+        # Subtest: should create all required tables
+        ok 1 - should create all required tables
+          ---
+          duration_ms: 2.73975
+          type: 'test'
+          ...
+        # Subtest: should create FTS5 virtual tables
+        ok 2 - should create FTS5 virtual tables
+          ---
+          duration_ms: 2.7265
+          type: 'test'
+          ...
+        # Subtest: should create triggers for FTS sync
+        ok 3 - should create triggers for FTS sync
+          ---
+          duration_ms: 2.435625
+          type: 'test'
+          ...
+        # Subtest: should be idempotent — running schema twice does not error
+        ok 4 - should be idempotent — running schema twice does not error
+          ---
+          duration_ms: 3.225791
+          type: 'test'
+          ...
+        # Subtest: should migrate legacy memories table without category column
+        ok 5 - should migrate legacy memories table without category column
+          ---
+          duration_ms: 3.97475
+          type: 'test'
+          ...
+        # Subtest: should migrate legacy sessions table without project column
+        ok 6 - should migrate legacy sessions table without project column
+          ---
+          duration_ms: 3.1235
+          type: 'test'
+          ...
+        # Subtest: should migrate legacy memories table without project column
+        ok 7 - should migrate legacy memories table without project column
+          ---
+          duration_ms: 3.598
+          type: 'test'
+          ...
+        # Subtest: should migrate legacy target CHECK constraint to allow failure entries
+        ok 8 - should migrate legacy target CHECK constraint to allow failure entries
+          ---
+          duration_ms: 3.290875
+          type: 'test'
+          ...
+        1..8
+    ok 2 - schema
+      ---
+      duration_ms: 25.3885
+      type: 'suite'
+      ...
+    # Subtest: corruption recovery
+        # Subtest: waits for a recovery owner and reuses the healthy database it leaves behind
+        ok 1 - waits for a recovery owner and reuses the healthy database it leaves behind
+          ---
+          duration_ms: 130.6925
+          type: 'test'
+          ...
+        # Subtest: takes over a stale recovery lock
+        ok 2 - takes over a stale recovery lock
+          ---
+          duration_ms: 16.270083
+          type: 'test'
+          ...
+        # Subtest: aborts destructive recovery rename when the recovery lease was stolen mid-flight
+        ok 3 - aborts destructive recovery rename when the recovery lease was stolen mid-flight
+          ---
+          duration_ms: 8.113667
+          type: 'test'
+          ...
+        # Subtest: serializes recovery through symlinked database aliases
+        ok 4 - serializes recovery through symlinked database aliases
+          ---
+          duration_ms: 27.291125
+          type: 'test'
+          ...
+        # Subtest: repairs a file-symlinked database target without replacing the link
+        ok 5 - repairs a file-symlinked database target without replacing the link
+          ---
+          duration_ms: 12.277333
+          type: 'test'
+          ...
+        # Subtest: creates and repairs a dangling absolute database symlink through its target
+        ok 6 - creates and repairs a dangling absolute database symlink through its target
+          ---
+          duration_ms: 12.067334
+          type: 'test'
+          ...
+        # Subtest: rejects database symlink loops before opening SQLite
+        ok 7 - rejects database symlink loops before opening SQLite
+          ---
+          duration_ms: 1.887375
+          type: 'test'
+          ...
+        # Subtest: cleans abandoned rebuild files and caps corrupt backup sets
+        ok 8 - cleans abandoned rebuild files and caps corrupt backup sets
+          ---
+          duration_ms: 8.882041
+          type: 'test'
+          ...
+        # Subtest: does not count successful recreations toward the recovery circuit
+        ok 9 - does not count successful recreations toward the recovery circuit
+          ---
+          duration_ms: 15.525333
+          type: 'test'
+          ...
+        # Subtest: keeps verified recovery successful when cleanup state removal fails
+        ok 10 - keeps verified recovery successful when cleanup state removal fails
+          ---
+          duration_ms: 8.737042
+          type: 'test'
+          ...
+        # Subtest: keeps verified recovery successful and clears a failed release before retry
+        ok 11 - keeps verified recovery successful and clears a failed release before retry
+          ---
+          duration_ms: 16.239625
+          type: 'test'
+          ...
+        # Subtest: opens the recovery circuit after a failed recovery
+        ok 12 - opens the recovery circuit after a failed recovery
+          ---
+          duration_ms: 1.717583
+          type: 'test'
+          ...
+        # Subtest: counts a failed post-recovery open before clearing the circuit
+        ok 13 - counts a failed post-recovery open before clearing the circuit
+          ---
+          duration_ms: 7.02825
+          type: 'test'
+          ...
+        # Subtest: does not treat legacy recovery attempt state as failed recoveries
+        ok 14 - does not treat legacy recovery attempt state as failed recoveries
+          ---
+          duration_ms: 9.050667
+          type: 'test'
+          ...
+        # Subtest: repairs recoverable corruption on open and preserves readable rows
+        ok 15 - repairs recoverable corruption on open and preserves readable rows
+          ---
+          duration_ms: 27.399667
+          type: 'test'
+          ...
+        # Subtest: quarantines unrecoverable files and recreates an empty database
+        ok 16 - quarantines unrecoverable files and recreates an empty database
+          ---
+          duration_ms: 8.198792
+          type: 'test'
+          ...
+        # Subtest: retries a corrupt operation once after self-healing
+        ok 17 - retries a corrupt operation once after self-healing
+          ---
+          duration_ms: 3.24775
+          type: 'test'
+          ...
+        1..17
+    ok 3 - corruption recovery
+      ---
+      duration_ms: 314.918208
+      type: 'suite'
+      ...
+    # Subtest: close
+        # Subtest: should close database connection
+        ok 1 - should close database connection
+          ---
+          duration_ms: 2.675375
+          type: 'test'
+          ...
+        # Subtest: should be safe to call close multiple times
+        ok 2 - should be safe to call close multiple times
+          ---
+          duration_ms: 1.994459
+          type: 'test'
+          ...
+        # Subtest: should truncate the WAL file on close so it is not retained across sessions
+        ok 3 - should truncate the WAL file on close so it is not retained across sessions
+          ---
+          duration_ms: 22.504084
+          type: 'test'
+          ...
+        1..3
+    ok 4 - close
+      ---
+      duration_ms: 27.22275
+      type: 'suite'
+      ...
+    # Subtest: getStats
+        # Subtest: should return zero counts for empty database
+        ok 1 - should return zero counts for empty database
+          ---
+          duration_ms: 1.869959
+          type: 'test'
+          ...
+        # Subtest: should count inserted records
+        ok 2 - should count inserted records
+          ---
+          duration_ms: 1.937333
+          type: 'test'
+          ...
+        1..2
+    ok 5 - getStats
+      ---
+      duration_ms: 3.844333
+      type: 'suite'
+      ...
+    # Subtest: WAL mode
+        # Subtest: should enable WAL mode for concurrent reads
+        ok 1 - should enable WAL mode for concurrent reads
+          ---
+          duration_ms: 1.583875
+          type: 'test'
+          ...
+        # Subtest: should use SQLite default-size WAL autocheckpoints
+        ok 2 - should use SQLite default-size WAL autocheckpoints
+          ---
+          duration_ms: 1.785375
+          type: 'test'
+          ...
+        1..2
+    ok 6 - WAL mode
+      ---
+      duration_ms: 3.403084
+      type: 'suite'
+      ...
+    # Subtest: foreign keys
+        # Subtest: should enforce foreign key constraints
+        ok 1 - should enforce foreign key constraints
+          ---
+          duration_ms: 1.904417
+          type: 'test'
+          ...
+        1..1
+    ok 7 - foreign keys
+      ---
+      duration_ms: 1.927834
+      type: 'suite'
+      ...
+    1..7
+ok 1 - DatabaseManager
+  ---
+  duration_ms: 544.190875
+  type: 'suite'
+  ...
+1..1
+# tests 39
+# suites 8
+# pass 39
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 618.694334
+--- tests/unit/storage/sqlite/fts-query.test.ts ---
+TAP version 13
+# Subtest: fts-query
+    # Subtest: hasExplicitFts5Operator
+        # Subtest: detects uppercase operators
+        ok 1 - detects uppercase operators
+          ---
+          duration_ms: 0.225375
+          type: 'test'
+          ...
+        # Subtest: ignores lowercase connector words
+        ok 2 - ignores lowercase connector words
+          ---
+          duration_ms: 0.0365
+          type: 'test'
+          ...
+        1..2
+    ok 1 - hasExplicitFts5Operator
+      ---
+      duration_ms: 0.484084
+      type: 'suite'
+      ...
+    # Subtest: normalizeFts5Query
+        # Subtest: quotes plain terms for implicit AND
+        ok 1 - quotes plain terms for implicit AND
+          ---
+          duration_ms: 0.416042
+          type: 'test'
+          ...
+        # Subtest: drops lowercase connector stopwords
+        ok 2 - drops lowercase connector stopwords
+          ---
+          duration_ms: 0.05375
+          type: 'test'
+          ...
+        # Subtest: preserves quoted phrases
+        ok 3 - preserves quoted phrases
+          ---
+          duration_ms: 0.0365
+          type: 'test'
+          ...
+        # Subtest: passes explicit operator queries through raw
+        ok 4 - passes explicit operator queries through raw
+          ---
+          duration_ms: 0.08925
+          type: 'test'
+          ...
+        # Subtest: escapes embedded double quotes
+        ok 5 - escapes embedded double quotes
+          ---
+          duration_ms: 0.03425
+          type: 'test'
+          ...
+        # Subtest: returns empty string for blank input
+        ok 6 - returns empty string for blank input
+          ---
+          duration_ms: 0.15125
+          type: 'test'
+          ...
+        1..6
+    ok 2 - normalizeFts5Query
+      ---
+      duration_ms: 0.987
+      type: 'suite'
+      ...
+    # Subtest: buildFallbackFts5Query
+        # Subtest: builds OR fallback for multi-term natural language
+        ok 1 - builds OR fallback for multi-term natural language
+          ---
+          duration_ms: 0.111209
+          type: 'test'
+          ...
+        # Subtest: returns null for single term or operator queries
+        ok 2 - returns null for single term or operator queries
+          ---
+          duration_ms: 0.118375
+          type: 'test'
+          ...
+        1..2
+    ok 3 - buildFallbackFts5Query
+      ---
+      duration_ms: 0.266042
+      type: 'suite'
+      ...
+    # Subtest: natural-language recovery variants
+        # Subtest: quotes terms even when uppercase operator words present
+        ok 1 - quotes terms even when uppercase operator words present
+          ---
+          duration_ms: 0.054208
+          type: 'test'
+          ...
+        # Subtest: returns null fallback for single-term input
+        ok 2 - returns null fallback for single-term input
+          ---
+          duration_ms: 0.019459
+          type: 'test'
+          ...
+        1..2
+    ok 4 - natural-language recovery variants
+      ---
+      duration_ms: 0.120708
+      type: 'suite'
+      ...
+    # Subtest: isFts5QueryError
+        # Subtest: matches fts5 syntax errors only
+        ok 1 - matches fts5 syntax errors only
+          ---
+          duration_ms: 0.045875
+          type: 'test'
+          ...
+        1..1
+    ok 5 - isFts5QueryError
+      ---
+      duration_ms: 0.061
+      type: 'suite'
+      ...
+    # Subtest: against a real FTS5 table
+        # Subtest: normalized output parses and matches; raw operator form can fail then recover
+        ok 1 - normalized output parses and matches; raw operator form can fail then recover
+          ---
+          duration_ms: 2.0185
+          type: 'test'
+          ...
+        1..1
+    ok 6 - against a real FTS5 table
+      ---
+      duration_ms: 2.035958
+      type: 'suite'
+      ...
+    1..6
+ok 1 - fts-query
+  ---
+  duration_ms: 4.185042
+  type: 'suite'
+  ...
+1..1
+# tests 14
+# suites 7
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 63.691083
+--- tests/unit/workspace-store.test.ts ---
+TAP version 13
+# Subtest: WorkspaceStore 骨架与加载（§6.5）
+    # Subtest: ensureWorkspace 建立 workspace.json＋三个内容文件＋三个子目录（0700）
+    ok 1 - ensureWorkspace 建立 workspace.json＋三个内容文件＋三个子目录（0700）
+      ---
+      duration_ms: 54.212291
+      type: 'test'
+      ...
+    # Subtest: 未注册 workspace 加载 → degraded（不折叠为空记忆）
+    ok 2 - 未注册 workspace 加载 → degraded（不折叠为空记忆）
+      ---
+      duration_ms: 0.297375
+      type: 'test'
+      ...
+    1..2
+ok 1 - WorkspaceStore 骨架与加载（§6.5）
+  ---
+  duration_ms: 54.7935
+  type: 'suite'
+  ...
+# Subtest: WorkspaceStore CAS 写入（§9.2／§8.2／§6.3）
+    # Subtest: 写 MEMORY.md：revision+1、identityRevision 不变、审计、回读校验
+    ok 1 - 写 MEMORY.md：revision+1、identityRevision 不变、审计、回读校验
+      ---
+      duration_ms: 51.275834
+      type: 'test'
+      ...
+    # Subtest: stale base revision 拒绝写入并返回当前 revision；磁盘内容不被覆盖
+    ok 2 - stale base revision 拒绝写入并返回当前 revision；磁盘内容不被覆盖
+      ---
+      duration_ms: 50.642583
+      type: 'test'
+      ...
+    1..2
+ok 2 - WorkspaceStore CAS 写入（§9.2／§8.2／§6.3）
+  ---
+  duration_ms: 102.06175
+  type: 'suite'
+  ...
+# Subtest: Workspace 隔离（Phase 4 Exit Gate：A 本地事实不出现在 B）
+    # Subtest: 同一存储根下两个 workspace 的内容互不可见
+    ok 1 - 同一存储根下两个 workspace 的内容互不可见
+      ---
+      duration_ms: 78.815458
+      type: 'test'
+      ...
+    1..1
+ok 3 - Workspace 隔离（Phase 4 Exit Gate：A 本地事实不出现在 B）
+  ---
+  duration_ms: 78.888042
+  type: 'suite'
+  ...
+# Subtest: daily（§6.5：按需检索，不全量注入）
+    # Subtest: writeDaily 校验日期格式；写入后 load().daily 可见、readDaily 可读
+    ok 1 - writeDaily 校验日期格式；写入后 load().daily 可见、readDaily 可读
+      ---
+      duration_ms: 41.519709
+      type: 'test'
+      ...
+    # Subtest: daily 写入不 bump 内容 revision
+    ok 2 - daily 写入不 bump 内容 revision
+      ---
+      duration_ms: 38.730125
+      type: 'test'
+      ...
+    # Subtest: buildSearchDocuments：MEMORY／DECISIONS 可信、daily untrusted、near-N 条限制
+    ok 3 - buildSearchDocuments：MEMORY／DECISIONS 可信、daily untrusted、near-N 条限制
+      ---
+      duration_ms: 74.866459
+      type: 'test'
+      ...
+    1..3
+ok 4 - daily（§6.5：按需检索，不全量注入）
+  ---
+  duration_ms: 155.433166
+  type: 'suite'
+  ...
+# Subtest: WorkspaceStore 恢复（§9.4 第 1 条）
+    # Subtest: 外部手工编辑 → 重建 hash、revision+1、identityRevision 就地保留、审计
+    ok 1 - 外部手工编辑 → 重建 hash、revision+1、identityRevision 就地保留、审计
+      ---
+      duration_ms: 43.111958
+      type: 'test'
+      ...
+    # Subtest: 内容文件丢失（记录 hash 非空）→ degraded，不把空内容当成功加载（§16）
+    ok 2 - 内容文件丢失（记录 hash 非空）→ degraded，不把空内容当成功加载（§16）
+      ---
+      duration_ms: 50.44925
+      type: 'test'
+      ...
+    1..2
+ok 5 - WorkspaceStore 恢复（§9.4 第 1 条）
+  ---
+  duration_ms: 93.712292
+  type: 'suite'
+  ...
+1..5
+# tests 10
+# suites 5
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 550.817167
+All 29 test files passed (tests/unit)

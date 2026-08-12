@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "workspace-memory": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/src/adapters/claude-code/mcp-server.js"]
+    }
+  }
+}

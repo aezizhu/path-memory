@@ -115,14 +115,30 @@ export class PiConfirmation implements ConfirmationPort {
     if (!ctx || !ctx.hasUI || toHostMode(ctx.mode) === "handoff-child") {
       return { outcome: "denied", reason: "non-interactive" };
     }
-    const parts = [request.detail];
+    // 完整影响说明与 diff 先落进可滚动的对话流：ctx.ui.confirm 的确认控件
+    // 本身不可滚动，长内容会被截在框里、用户只能盲选 yes/no。因此把完整内容
+    // 经 notify 打进对话正文（§6.10：promote／forget 必须完整展示 diff），
+    // 确认控件只保留一句简短提示。
+    const full = [request.detail];
     if (request.diff !== null && request.diff.trim().length > 0) {
-      // 对话正文承载 diff（§6.10：promote／forget 必须展示 diff）。
-      const diff = request.diff.length > 4000 ? `${request.diff.slice(0, 4000)}\n…（diff 截断）` : request.diff;
-      parts.push("", "── diff ──", diff);
+      const diff =
+        request.diff.length > 8000 ? `${request.diff.slice(0, 8000)}\n…（diff 截断，共 ${request.diff.length} 字节）` : request.diff;
+      full.push("", "── diff ──", diff);
     }
     try {
-      const approved = await ctx.ui.confirm(request.title, parts.join("\n"));
+      ctx.ui.notify(`【待确认】${request.title}\n\n${full.join("\n")}`, "info");
+    } catch {
+      // notify 失败不阻断：确认控件仍会展示简短提示。
+    }
+    // 确认控件仅放简短提示（不可滚动）；完整内容见上方对话。
+    const hasDiff = request.diff !== null && request.diff.trim().length > 0;
+    const firstLine = request.detail.split("\n", 1)[0] ?? request.detail;
+    const shortDetail = firstLine.length > 400 ? `${firstLine.slice(0, 400)}…` : firstLine;
+    const message = hasDiff
+      ? `${shortDetail}\n\n（完整影响说明与 diff 已显示在上方对话，请向上滚动查看后再确认）`
+      : shortDetail;
+    try {
+      const approved = await ctx.ui.confirm(request.title, message);
       return approved === true
         ? { outcome: "approved" }
         : { outcome: "denied", reason: "user-denied" };

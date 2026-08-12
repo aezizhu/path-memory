@@ -271,6 +271,13 @@ describe("PiHostAdapter 生命周期（进程内集成）", () => {
     const backupId = forgot.data?.backupId;
     assert.ok(backupId, "forget 必须落备份");
     assert.ok(tui.record.confirmRequests.length >= 1, "forget 必须经确认");
+    // 确认 UX（可滚动修复）：完整 diff 经 notify 进入可滚动对话流；确认控件
+    // 本身不可滚动，其消息只放简短提示，不得内联完整 diff。
+    const diffNotice = tui.record.notifications.find((n) => n.message.includes("── diff ──"));
+    assert.ok(diffNotice, "完整 diff 必须经 notify 进入可滚动对话流（确认控件不可滚动）");
+    const forgetConfirm = tui.record.confirmRequests.at(-1)!;
+    assert.ok(!forgetConfirm.message.includes("── diff ──"), "确认控件消息不得内联完整 diff（否则用户无法上翻查看）");
+    assert.ok(forgetConfirm.message.includes("向上滚动"), "确认控件必须指引用户上翻查看完整内容");
     assert.ok(
       !fs.readFileSync(path.join(STORAGE_ROOT, "workspaces", wsAId, "MEMORY.md"), "utf-8").includes("JSON-APPEND-MARKER"),
     );

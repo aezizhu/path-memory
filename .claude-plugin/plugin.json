@@ -1,0 +1,13 @@
+{
+  "name": "path-memory",
+  "version": "0.1.0",
+  "description": "Cross-host workspace memory: the same directory is the same agent with the same memory, whether entered from Pi or Claude Code. Central store, Master+Workspace overlay, stable workspace identity and governed writes.",
+  "author": {
+    "name": "aezizhu"
+  },
+  "homepage": "https://github.com/aezizhu/path-memory",
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json",
+  "commands": "./commands"
+}

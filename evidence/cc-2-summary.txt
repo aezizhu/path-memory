@@ -1,0 +1,6 @@
+CC-2 gate summary (2026-08-12 11:18 +08)
+- npm run check: exit 0 (combined tree incl. concurrent pi-ports confirmation-UX edits)
+- npm test (tests/unit): exit 0 — All 29 test files passed (tests/unit)
+- npm run test:cc (build + tests/cc): exit 0 — All 5 test files passed (tests/cc)
+- real ~/.pi/agent/workspace-memory verified untouched after guarded runs (runtime/ absent)
+- incident: initial test-file import executed hook main() in-process (unsandboxed env) and wrote one prompt file into the real store; file+empty dirs removed after content verification; root cause fixed via isDirectEntry/runAsHookEntry guard + regression test
