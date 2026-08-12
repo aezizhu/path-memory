@@ -1,0 +1,97 @@
+=== Acceptance run 2026-08-13 01:03:11 +08 ===
+--- npm run check ---
+
+> path-memory@0.2.0 check
+> tsc --noEmit
+
+EXIT check=0
+--- npm test (unit) ---
+      duration_ms: 46.938083
+      type: 'test'
+      ...
+    # Subtest: 内容文件丢失（记录 hash 非空）→ degraded，不把空内容当成功加载（§16）
+    ok 2 - 内容文件丢失（记录 hash 非空）→ degraded，不把空内容当成功加载（§16）
+      ---
+      duration_ms: 50.982958
+      type: 'test'
+      ...
+    1..2
+ok 5 - WorkspaceStore 恢复（§9.4 第 1 条）
+  ---
+  duration_ms: 98.052125
+  type: 'suite'
+  ...
+1..5
+# tests 10
+# suites 5
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 563.533833
+All 30 test files passed (tests/unit)
+EXIT test=
+--- npm test (unit) [rerun, exit-code capture] ---
+  type: 'suite'
+  ...
+1..5
+# tests 10
+# suites 5
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 543.059208
+All 30 test files passed (tests/unit)
+EXIT test=0
+--- npm run test:integration ---
+# skipped 0
+# todo 0
+# duration_ms 8396.514708
+All 5 test files passed (tests/integration)
+totals: tests=42 pass=42 fail=0
+EXIT integration=0
+--- npm run test:concurrency ---
+# skipped 0
+# todo 0
+# duration_ms 447.522833
+All 2 test files passed (tests/concurrency)
+totals: tests=6 pass=6 fail=0
+EXIT concurrency=0
+--- npm run test:security ---
+# skipped 0
+# todo 0
+# duration_ms 471.478042
+All 5 test files passed (tests/security)
+totals: tests=47 pass=47 fail=0
+EXIT security=0
+--- npm run test:e2e ---
+# skipped 0
+# todo 0
+# duration_ms 13043.579375
+All 3 test files passed (tests/e2e)
+totals: tests=20 pass=20 fail=0
+EXIT e2e=0
+--- npm run test:cc (build + tests/cc) ---
+# skipped 0
+# todo 0
+# duration_ms 539.00175
+All 13 test files passed (tests/cc)
+totals: tests=102 pass=102 fail=0
+EXIT cc=0
+
+=== Acceptance summary (2026-08-13 01:06:05 +08) ===
+Exit codes: check=0 unit=0 integration=0 concurrency=0 security=0 e2e=0 cc=0 (all green)
+Test totals: unit 357/357 (30 files) · integration 42/42 (5) · concurrency 6/6 (2) · security 47/47 (5) · e2e 20/20 (3) · cc 102/102 (13) — total 574 passed, 0 failed
+
+Core isolation assertions verified present (never relaxed):
+(a) stale home entry does not swallow subdirs: tests/unit/resolver.test.ts '核心隔离断言：stale 家目录条目不吞子目录' + tests/cc/no-workspace-home.test.ts 'stale 家目录条目预置：home 子目录仍得独立工作区（footer=website）' incl. lastSeenAt untouched
+(b) home root = master-only, zero registration: resolver no-workspace/home-directory + filesystem-root tests; cc session-start asserts workspaces.json never created; statusline footer verbatim 'Agent: (master-only) · memory master-only(no-workspace) · rev 0 · healthy'
+(c) non-home / registered-project regression: '跳过仅针对禁止根：home 下真实已注册项目的子目录仍 ancestor 命中' + '非 home 路径回归：exact/ancestor/git-root/new'
+(d) fs-identity same-volume rename & git-root unchanged: pre-existing §6.2 tests untouched + forbidden-root exclusion tests ('禁止根条目不进 fs-identity 解析与 rebind proposal 候选'; dotfiles git-root-at-home fallback)
+(e) publicRole set = zero onboarding injection (tests/unit/onboarding.test.ts '都已设置…零注入'); non-preemptive wording asserted (matches 非抢先/回复末尾/先直接执行/绝不作为开场白; doesNotMatch 本回合请先/招呼用户)
+
+Docs: 01-需求文档.md and 02-架构方案.md both at version 1.9; revision logs contain v1.9 (forbidden-root rule + FR-03 non-preemptive)
+Sandbox: all tests use mkdtemp sandboxes; PATH_MEMORY_ROOT/HOME faked; PI_CODING_AGENT_DIR scrubbed; production ~/.pi/agent/workspace-memory verified untouched during the run (no files newer than run start)

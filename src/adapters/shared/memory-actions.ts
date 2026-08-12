@@ -309,7 +309,9 @@ function assertWorkspaceBound(runtime: WorkspaceMemoryRuntime, action: string): 
       durability: null,
       needsConfirmation: false,
       outcome: "unbound",
-      error: "no workspace bound in this session（resolver 未命中或 rebind 待确认）",
+      error: runtime.noWorkspace
+        ? "当前为 master-only 模式（cwd 为禁止根：家目录／文件系统根），无工作区可操作"
+        : "no workspace bound in this session（resolver 未命中或 rebind 待确认）",
     });
   }
   return id;
@@ -958,7 +960,7 @@ export async function executeAction(params: MemoryActionParams, deps: ActionDeps
       // 可达；Pi 注册枚举不含本动作（命令面走 /memory-rebind，逻辑同源：
       // planRebind dry-run → ConfirmationPort → applyRebind，fail closed）。
       if (!runtime.registry || !runtime.resolved) {
-        throw new ToolError({ ...base, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "unavailable", error: `Registry 不可用或 workspace 未解析：${runtime.fatalError ?? runtime.writesBlockedReason ?? "unknown"}` });
+        throw new ToolError({ ...base, revision: null, fileOrRecordId: null, readBackVerified: false, durability: null, needsConfirmation: false, outcome: "unavailable", error: runtime.noWorkspace ? "当前为 master-only 模式（cwd 为禁止根：家目录／文件系统根），无工作区可 rebind" : `Registry 不可用或 workspace 未解析：${runtime.fatalError ?? runtime.writesBlockedReason ?? "unknown"}` });
       }
       const workspaceId = runtime.resolved.workspaceId;
       const newPath = params.newPath?.trim() || runtime.resolved.rootPath;

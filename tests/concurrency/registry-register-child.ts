@@ -12,4 +12,8 @@ if (!storageRoot || !target) {
 }
 const store = new RegistryStore(storageRoot, { lockWaitMs: 60_000 });
 const resolved = store.resolveAndRegister(target);
+if (resolved.kind !== "workspace") {
+  console.error(`unexpected no-workspace resolution for ${target}`);
+  process.exit(3);
+}
 process.stdout.write(`${resolved.workspaceId}\n`);

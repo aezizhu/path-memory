@@ -5,7 +5,11 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { resolveWorkspaceMatch, EMPTY_REMOTE_HASH } from "../../src/core/services/resolver.js";
+import {
+  resolveWorkspaceMatch,
+  forbiddenWorkspaceRootReason,
+  EMPTY_REMOTE_HASH,
+} from "../../src/core/services/resolver.js";
 import { asWorkspaceId } from "../../src/core/domain/ids.js";
 import type { WorkspaceId } from "../../src/core/domain/ids.js";
 import type {
@@ -39,7 +43,7 @@ function doc(workspaces: Record<string, WorkspaceIdentity>): RegistryDocument {
   return { schemaVersion: 1, revision: 1, workspaces };
 }
 
-/** fake 环境：canonicalize 恒等（输入已按 canonical 形式给出）。 */
+/** fake 环境：canonicalize 恒等（输入已按 canonical 形式给出）；家目录固定 /home/u。 */
 function fakeEnv(overrides: Partial<ResolverEnv> & {
   existing?: Set<string>;
   identities?: Map<string, FsIdentity>;
@@ -48,6 +52,7 @@ function fakeEnv(overrides: Partial<ResolverEnv> & {
   const identities = overrides.identities ?? new Map<string, FsIdentity>();
   return {
     canonicalize: overrides.canonicalize ?? ((p) => p),
+    homedir: overrides.homedir ?? (() => "/home/u"),
     pathExists: overrides.pathExists ?? ((p) => existing.has(p)),
     fsIdentityOf: overrides.fsIdentityOf ?? ((p) => identities.get(p) ?? null),
     gitRootOf: overrides.gitRootOf ?? (() => null),
@@ -251,5 +256,121 @@ describe("resolveWorkspaceMatch (§6.2 五级匹配)", () => {
     const match = resolveWorkspaceMatch("/proj/beta", d, fakeEnv({ existing: new Set(["/proj/beta"]) }));
     assert.equal(match.kind, "exact");
     assert.equal(match.kind === "exact" && match.workspaceId, ID_A);
+  });
+});
+
+describe("禁止根规则（§7.1 规则 2：家目录／文件系统根永不作为工作区或祖先）", () => {
+  it("forbiddenWorkspaceRootReason：'/'＝filesystem-root、homedir＝home-directory、普通路径与 home 子路径＝null", () => {
+    const env = fakeEnv();
+    assert.equal(forbiddenWorkspaceRootReason("/", env), "filesystem-root");
+    assert.equal(forbiddenWorkspaceRootReason("/home/u", env), "home-directory");
+    assert.equal(forbiddenWorkspaceRootReason("/proj/alpha", env), null);
+    assert.equal(forbiddenWorkspaceRootReason("/home/u/Desktop/website", env), null);
+  });
+
+  it("cwd=家目录（且家目录已被 stale 注册）→ no-workspace/home-directory，永不返回该工作区", () => {
+    // 现场复刻：/home/u 被 cwd-fallback 误注册（agentName=家目录名、publicRole 空）。
+    const d = doc({ [ID_A]: entry("/home/u", { agentName: "u", publicRole: "" }) });
+    const match = resolveWorkspaceMatch(
+      "/home/u",
+      d,
+      fakeEnv({ existing: new Set(["/home/u"]) }),
+    );
+    assert.deepEqual(match, { kind: "no-workspace", rootPath: "/home/u", reason: "home-directory" });
+  });
+
+  it("cwd=文件系统根 → no-workspace/filesystem-root", () => {
+    const match = resolveWorkspaceMatch("/", doc({}), fakeEnv({ existing: new Set(["/"]) }));
+    assert.deepEqual(match, { kind: "no-workspace", rootPath: "/", reason: "filesystem-root" });
+  });
+
+  it("核心隔离断言：stale 家目录条目不吞子目录——/home/u/Desktop/website（非 git）解析为独立新工作区", () => {
+    const d = doc({ [ID_A]: entry("/home/u", { agentName: "u", publicRole: "" }) });
+    const match = resolveWorkspaceMatch(
+      "/home/u/Desktop/website",
+      d,
+      fakeEnv({ existing: new Set(["/home/u", "/home/u/Desktop/website"]) }),
+    );
+    // 祖先 /home/u 被跳过 → kind=new、root＝website 自身，绝不共享家目录身份。
+    assert.equal(match.kind, "new");
+    assert.equal(match.kind === "new" && match.rootPath, "/home/u/Desktop/website");
+    assert.equal(match.kind === "new" && match.rebindProposal, null);
+  });
+
+  it("跳过仅针对禁止根：home 下真实已注册项目的子目录仍 ancestor 命中该项目", () => {
+    const d = doc({
+      [ID_A]: entry("/home/u", { agentName: "u" }),
+      [ID_B]: entry("/home/u/proj"),
+    });
+    const match = resolveWorkspaceMatch(
+      "/home/u/proj/src",
+      d,
+      fakeEnv({ existing: new Set(["/home/u", "/home/u/proj"]) }),
+    );
+    assert.equal(match.kind, "ancestor");
+    assert.equal(match.kind === "ancestor" && match.workspaceId, ID_B);
+    assert.equal(match.kind === "ancestor" && match.rootPath, "/home/u/proj");
+  });
+
+  it("dotfiles 场景：gitRootOf 返回家目录时忽略之，候选 root 退回 cwd（kind=new）", () => {
+    const match = resolveWorkspaceMatch(
+      "/home/u/Desktop/website",
+      doc({}),
+      fakeEnv({
+        existing: new Set(["/home/u", "/home/u/Desktop/website"]),
+        gitRootOf: () => "/home/u",
+      }),
+    );
+    assert.equal(match.kind, "new");
+    assert.equal(match.kind === "new" && match.rootPath, "/home/u/Desktop/website");
+  });
+
+  it("禁止根条目不进 fs-identity 解析与 rebind proposal 候选", () => {
+    const fsId = { device: 1, inode: 42 };
+    // 家目录条目 inode 与 cwd 相同且注册路径"已失效"（pathExists=false）——
+    // 若无禁止根过滤将命中 fs-identity；有过滤则落到 kind=new 且零候选。
+    const d = doc({ [ID_A]: entry("/home/u", { fsIdentity: fsId }) });
+    const match = resolveWorkspaceMatch(
+      "/mnt/elsewhere",
+      d,
+      fakeEnv({
+        existing: new Set(["/mnt/elsewhere"]),
+        identities: new Map([["/mnt/elsewhere", fsId]]),
+      }),
+    );
+    assert.equal(match.kind, "new");
+    assert.equal(match.kind === "new" && match.rebindProposal, null);
+  });
+
+  it("禁止根早退先于 exact：即使家目录已注册也不触达该条目（不产生任何匹配）", () => {
+    const d = doc({ [ID_A]: entry("/home/u") });
+    const match = resolveWorkspaceMatch("/home/u", d, fakeEnv({ existing: new Set(["/home/u"]) }));
+    assert.equal(match.kind, "no-workspace");
+  });
+
+  it("非 home 路径回归：exact／ancestor／git-root／new 行为与旧逻辑逐字一致", () => {
+    const d = doc({ [ID_A]: entry("/proj/alpha"), [ID_B]: entry("/repo") });
+    const env = fakeEnv({ existing: new Set(["/proj/alpha", "/repo", "/scratch/x"]) });
+    assert.deepEqual(resolveWorkspaceMatch("/proj/alpha", d, env), {
+      kind: "exact",
+      workspaceId: ID_A,
+      rootPath: "/proj/alpha",
+    });
+    assert.deepEqual(resolveWorkspaceMatch("/proj/alpha/src", d, env), {
+      kind: "ancestor",
+      workspaceId: ID_A,
+      rootPath: "/proj/alpha",
+    });
+    assert.deepEqual(
+      resolveWorkspaceMatch(
+        "/scratch/x",
+        d,
+        fakeEnv({ existing: new Set(["/repo", "/scratch/x"]), gitRootOf: () => "/repo" }),
+      ),
+      { kind: "git-root", workspaceId: ID_B, rootPath: "/repo" },
+    );
+    const fresh = resolveWorkspaceMatch("/plain/dir", d, env);
+    assert.equal(fresh.kind, "new");
+    assert.equal(fresh.kind === "new" && fresh.rootPath, "/plain/dir");
   });
 });

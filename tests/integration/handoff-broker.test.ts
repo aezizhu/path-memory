@@ -19,6 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import { HandoffStore, HandoffTransitionError } from "../../src/collaboration/handoff-store.js";
 import { HandoffBroker, HandoffBusyError } from "../../src/collaboration/broker.js";
 import { DEFAULT_COLLABORATION_CONFIG } from "../../src/collaboration/collab-config.js";
@@ -101,8 +102,8 @@ function setup(configOverrides: Partial<CollaborationConfig> = {}): Rig {
   fs.mkdirSync(wsA, { recursive: true });
   fs.mkdirSync(wsB, { recursive: true });
   const registry = new RegistryStore(storage);
-  const idA = registry.resolveAndRegister(wsA).workspaceId;
-  const idB = registry.resolveAndRegister(wsB).workspaceId;
+  const idA = resolveWorkspaceOrThrow(registry, wsA).workspaceId;
+  const idB = resolveWorkspaceOrThrow(registry, wsB).workspaceId;
   const config: CollaborationConfig = {
     ...DEFAULT_COLLABORATION_CONFIG,
     leaseTtlMs: 5_000,

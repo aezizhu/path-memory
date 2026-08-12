@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import workspaceMemoryExtension from "../../src/adapters/pi/extension.js";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import { readRecentAuditEvents } from "../../src/storage/registry/atomic-file.js";
 import { registryLayout } from "../../src/storage/registry/registry-paths.js";
 import {
@@ -72,8 +73,8 @@ describe("handoff 子进程边界（AC-22）", () => {
     clearHandoffEnv();
     // 注册 A／B（真实 Registry），并给 A 写一份私有 memory。
     const registry = new RegistryStore(STORAGE);
-    idA = registry.resolveAndRegister(WS_A_DIR).workspaceId;
-    idB = registry.resolveAndRegister(WS_B_DIR).workspaceId;
+    idA = resolveWorkspaceOrThrow(registry, WS_A_DIR).workspaceId;
+    idB = resolveWorkspaceOrThrow(registry, WS_B_DIR).workspaceId;
     fs.mkdirSync(path.join(STORAGE, "workspaces", idA), { recursive: true });
     fs.writeFileSync(path.join(STORAGE, "workspaces", idA, "MEMORY.md"), "# A PRIVATE SECRET\n");
     fs.mkdirSync(path.join(STORAGE, "master"), { recursive: true });

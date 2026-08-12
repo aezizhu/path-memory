@@ -389,7 +389,7 @@ describe("/memory-preview-context 核心（§6.10 只读预览）", () => {
   });
 });
 
-describe("首跑引导（onboarding：非阻塞、只在未设置时注入、属稳定核心前缀）", () => {
+describe("首跑引导（onboarding：非抢先、只在未设置时注入、属稳定核心前缀）", () => {
   it("master＋workspace 均未设置：核心前缀含两条引导且在 boundaries 之前", () => {
     const result = composeContext({
       workspaceId: FIXED_WORKSPACE_ID,
@@ -401,7 +401,11 @@ describe("首跑引导（onboarding：非阻塞、只在未设置时注入、属
     assert.match(result.corePrefixText, /## Onboarding/);
     assert.match(result.corePrefixText, /主记忆尚未设置用户资料/);
     assert.match(result.corePrefixText, /当前工作区尚未定义用途/);
-    assert.match(result.corePrefixText, /非阻塞原则/);
+    // 非抢先语义（FR-03 v1.9）：任务优先、回复末尾顺带提及，绝无抢先开场。
+    assert.match(result.corePrefixText, /非抢先/);
+    assert.match(result.corePrefixText, /回复末尾/);
+    assert.match(result.corePrefixText, /先直接执行/);
+    assert.doesNotMatch(result.corePrefixText, /本回合请先/);
     // 引导属核心前缀（cache-stable），不在每 turn 变化的检索段。
     assert.doesNotMatch(result.retrievedText, /## Onboarding/);
     // 段序：Onboarding 在 Memory Boundaries 之前。
@@ -439,5 +443,58 @@ describe("首跑引导（onboarding：非阻塞、只在未设置时注入、属
       retrieved: [],
     });
     assert.doesNotMatch(noField.corePrefixText, /## Onboarding/);
+  });
+});
+
+describe("禁止根 master-only（§7.1 规则 2：Workspace: NONE 而非 degraded）", () => {
+  it("noWorkspace 输入：degraded=false、注入 Workspace: NONE、无 Workspace: DEGRADED", () => {
+    const result = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: null,
+      noWorkspace: { reason: "home-directory" },
+      retrieved: [],
+    });
+    assert.equal(result.degraded, false);
+    assert.match(result.corePrefixText, /## Workspace: NONE/);
+    assert.match(result.corePrefixText, /\[source: system · master-only\]/);
+    assert.match(result.corePrefixText, /当前目录为禁止根/);
+    assert.match(result.corePrefixText, /不得声称拥有工作区记忆/);
+    assert.doesNotMatch(result.corePrefixText, /Workspace: DEGRADED/);
+    assert.doesNotMatch(result.corePrefixText, /记忆读取失败/);
+    // workspaceCore 预算占用为 0（NONE 小节不参与任何预算组）。
+    assert.equal(result.budget.workspaceCoreBytes, 0);
+    // 小节完整可见（不截断），且在预算报告中透明列出。
+    const report = result.budget.sections.find((s) => s.title === "Workspace: NONE")!;
+    assert.ok(report);
+    assert.equal(report.truncatedBytes, 0);
+  });
+
+  it("degraded 仅由 master 决定：master 读取失败＋noWorkspace → degraded=true 但仍是 NONE 而非 workspace DEGRADED", () => {
+    const result = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: null,
+      masterError: "master boom",
+      workspace: null,
+      noWorkspace: { reason: "filesystem-root" },
+      retrieved: [],
+    });
+    assert.equal(result.degraded, true);
+    assert.match(result.corePrefixText, /Master: DEGRADED/);
+    assert.match(result.corePrefixText, /## Workspace: NONE/);
+    assert.doesNotMatch(result.corePrefixText, /Workspace: DEGRADED/);
+  });
+
+  it("未传 noWorkspace 时 workspace=null 仍走 degraded（回归不受影响）", () => {
+    const result = composeContext({
+      workspaceId: FIXED_WORKSPACE_ID,
+      master: makeMaster(),
+      workspace: null,
+      workspaceError: "ws boom",
+      retrieved: [],
+    });
+    assert.equal(result.degraded, true);
+    assert.match(result.corePrefixText, /Workspace: DEGRADED/);
+    assert.doesNotMatch(result.corePrefixText, /Workspace: NONE/);
   });
 });

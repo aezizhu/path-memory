@@ -29,6 +29,7 @@ import { HandoffStore } from "../../src/collaboration/handoff-store.js";
 import { HandoffBroker } from "../../src/collaboration/broker.js";
 import { DEFAULT_COLLABORATION_CONFIG } from "../../src/collaboration/collab-config.js";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import { nowSingaporeIso } from "../../src/storage/registry/atomic-file.js";
 import { buildCollab } from "../../src/adapters/shared/collab-wiring.js";
 import { withSharedFileMutationQueue } from "../../src/adapters/shared/file-mutation-queue.js";
@@ -99,8 +100,8 @@ describe("CC handoff E2E（真实子进程管线）", () => {
     fs.mkdirSync(WS_A_DIR, { recursive: true });
     fs.mkdirSync(WS_B_DIR, { recursive: true });
     const registry = new RegistryStore(STORAGE);
-    idA = registry.resolveAndRegister(WS_A_DIR).workspaceId;
-    idB = registry.resolveAndRegister(WS_B_DIR).workspaceId;
+    idA = resolveWorkspaceOrThrow(registry, WS_A_DIR).workspaceId;
+    idB = resolveWorkspaceOrThrow(registry, WS_B_DIR).workspaceId;
     // A 的私有 memory（不得进入 B 的任务包）。
     fs.mkdirSync(path.join(STORAGE, "workspaces", idA), { recursive: true });
     fs.writeFileSync(

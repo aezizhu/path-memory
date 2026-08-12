@@ -82,6 +82,7 @@ function seedTemplate(): void {
   execFileSync("git", ["init", "-q"], { cwd: otherWs });
   const registry = new RegistryStore(TEMPLATE);
   const other = registry.resolveAndRegister(otherWs);
+  if (other.kind !== "workspace") throw new Error("perf sandbox resolved to no-workspace");
   const otherDir = path.join(TEMPLATE, "workspaces", other.workspaceId);
   fs.mkdirSync(otherDir, { recursive: true });
   fs.writeFileSync(path.join(otherDir, "MEMORY.md"), "# other\n- 其他工作区内容\n");
@@ -91,6 +92,7 @@ function seedTemplate(): void {
 function seedWarmContent(storeRoot: string): void {
   const registry = new RegistryStore(storeRoot);
   const resolved = registry.resolveAndRegister(WS_DIR);
+  if (resolved.kind !== "workspace") throw new Error("perf sandbox resolved to no-workspace");
   const wsDir = path.join(storeRoot, "workspaces", resolved.workspaceId);
   fs.mkdirSync(path.join(wsDir, "daily"), { recursive: true });
   const bulk = (tag: string, n: number): string =>

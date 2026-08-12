@@ -40,6 +40,12 @@ export type WorkspaceMatchKind =
   | "git-root"
   | "new";
 
+/**
+ * 禁止根类别（§7.1 禁止根规则）：家目录与文件系统根永不作为工作区，
+ * 也永不作为已注册祖先／rebind 候选；此类 cwd 进入仅 Master 模式。
+ */
+export type ForbiddenRootReason = "home-directory" | "filesystem-root";
+
 /** rebind 候选来源：inode 匹配（同卷移动）或 git remote 摘要匹配（复制／跨卷移动）。 */
 export type RebindCandidateVia = "fs-identity" | "git-remote";
 
@@ -65,6 +71,8 @@ export interface RebindProposal {
 
 /** resolver 输出（§6.2 建议数据结构＋rebind proposal 附加）。 */
 export interface ResolvedWorkspace {
+  /** 判别字段（与 NoWorkspaceResolution 组成 union；"new" 隐含注册语义，故独立）。 */
+  readonly kind: "workspace";
   readonly workspaceId: WorkspaceId;
   /** 绝对 canonical 路径（fs-identity 命中时为新位置）。 */
   readonly rootPath: string;
@@ -98,6 +106,16 @@ export type ResolverMatch =
       /** 候选 root：Git root 优先，否则 canonical cwd（§6.2 第 5 步）。 */
       readonly rootPath: string;
       readonly rebindProposal: RebindProposal | null;
+    }
+  | {
+      /**
+       * cwd 为禁止根（家目录／文件系统根）：本会话无工作区、仅 Master
+       * 模式；调用方不得注册、不得触达任何 Registry 状态（§7.1 规则 2）。
+       */
+      readonly kind: "no-workspace";
+      /** canonical cwd（即禁止根本身）。 */
+      readonly rootPath: string;
+      readonly reason: ForbiddenRootReason;
     };
 
 /**
@@ -107,6 +125,8 @@ export type ResolverMatch =
 export interface ResolverEnv {
   /** realpath＋大小写＋symlink＋尾斜杠规范化；输入可为不存在路径。 */
   canonicalize(p: string): string;
+  /** 用户家目录（禁止根判定用；host-neutral 注入点，测试可 fake）。 */
+  homedir(): string;
   pathExists(p: string): boolean;
   /** device＋inode（同卷 rename 侦测，§6.2 第 4 步）；失败返回 null。 */
   fsIdentityOf(p: string): FsIdentity | null;

@@ -8,6 +8,7 @@
  * remote url），不依赖 git 可执行文件，保证测试与无 git 环境下行为一致。
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { canonicalStoragePathSync } from "../canonical-storage-path.js";
 import { sha256Hex } from "./atomic-file.js";
@@ -136,6 +137,8 @@ export function gitRemoteHashOfRoot(gitRoot: string): string | null {
 export function createFsResolverEnv(): ResolverEnv {
   return {
     canonicalize: canonicalizePath,
+    // posix/darwin 尊重 $HOME——集成测试以 HOME=<tmp> 注入 fake 家目录。
+    homedir: () => os.homedir(),
     pathExists: (p) => statOrNull(p) !== null,
     fsIdentityOf: fsIdentityOfPath,
     gitRootOf: gitRootOfPath,

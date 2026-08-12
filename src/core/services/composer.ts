@@ -17,6 +17,7 @@
  * 表达"protected principles 不能被本地记忆静默取消、Master 默认值可被
  * 更具体的 workspace 事实细化"。
  */
+import type { ForbiddenRootReason } from "../domain/registry-types.js";
 import type { Revision, WorkspaceId } from "../domain/ids.js";
 import type { MasterMemory } from "../domain/master-memory.js";
 import type { WorkspaceMemory } from "../domain/workspace-memory.js";
@@ -41,6 +42,12 @@ export interface ComposeInput {
   /** null＝工作区层不可读（必须同时给 workspaceError）。 */
   readonly workspace: WorkspaceMemory | null;
   readonly workspaceError?: string | null;
+  /**
+   * 非空＝cwd 为禁止根（家目录／文件系统根，§7.1 规则 2）：本会话无
+   * 工作区、仅 Master 模式——渲染静态 Workspace: NONE 小节而非 degraded；
+   * degraded 仅由 master 层决定。
+   */
+  readonly noWorkspace?: { readonly reason: ForbiddenRootReason } | null;
   readonly retrieved?: readonly RetrievedMemoryItem[];
   readonly budget?: ContextBudgetBytes;
   /**
@@ -77,29 +84,29 @@ const ONBOARDING_TITLE = "Onboarding";
 const ONBOARDING_SOURCE_LABEL = "[source: system · first-run guidance]";
 
 /**
- * 首跑引导正文（模型可见指令；非阻塞、只问一次、填过即止，FR-03／§6.6.1）。
+ * 首跑引导正文（模型可见指令；非抢先、只提一次、填过即止，FR-03／§6.6.1）。
  * 触发判定见 onboarding.ts（detectOnboardingNeed）：master.user 仍为骨架、
  * workspace.publicRole 为空；两条件独立成行。返回 null＝无需引导。
  */
 function onboardingBody(need: OnboardingNeed): string | null {
   if (!need.master && !need.workspace) return null;
   const lines: string[] = [
-    "本回合请先自然地招呼用户，再按下列未完成项主动发问（一次即可，不要重复唠叨）：",
+    "首跑引导（非抢先）：若用户本回合已提出任何任务或问题，先直接执行，本回合不要提及本引导；仅当用户本回合没有其他请求（如仅打招呼、闲聊）时，才在回复末尾用一两句话顺带提及下列未设置项。绝不作为开场白，绝不重复追问，至多提及一次：",
   ];
   if (need.master) {
     lines.push(
-      "- 主记忆尚未设置用户资料：请询问怎么称呼用户、用户的角色/工作重点、偏好的沟通风格；" +
-        "拿到答复后用 `workspace_memory` 工具将其写入主记忆（写 master 需用户确认，走 promote/确认流程）。",
+      "- 主记忆尚未设置用户资料：可顺带一提“还不知道怎么称呼你，方便的话告诉我称呼、角色和偏好的沟通风格”；" +
+        "用户答复后用 `workspace_memory` 写入主记忆（写 master 需用户确认，走 promote/确认流程）。",
     );
   }
   if (need.workspace) {
     lines.push(
-      "- 当前工作区尚未定义用途：请询问用户想在这个目录里让你做什么（职责/目标）；" +
-        "据此提议一个 Agent 名字与 publicRole，用 `workspace_memory` 写入本工作区身份（`initialize`／写 IDENTITY）。",
+      "- 当前工作区尚未定义用途：可顺带一提“告诉我这个目录要做什么，我可以给这里的 Agent 起个名字并记住职责”；" +
+        "据答复提议 Agent 名字与 publicRole，用 `workspace_memory` 写入本工作区身份（`initialize`／写 IDENTITY）。",
     );
   }
   lines.push(
-    "非阻塞原则：若用户直接给出任务，就先执行任务，可稍后再补问；绝不能因为引导而拒绝或拖延正常工作。",
+    "红线：不得因引导拒绝、拖延或打断任何正常任务；同一会话不再二次提及；用户不回应就此作罢。",
   );
   return lines.join("\n");
 }
@@ -131,6 +138,8 @@ interface MutableSection {
   readonly isProtected: boolean;
   /** 组内裁剪顺序（大者先被裁）。 */
   readonly trimOrder: number;
+  /** 非空＝替代 sourceLabel 的静态来源标注（system 小节用）。 */
+  readonly labelOverride?: string;
   content: string;
   bytes: number;
   truncatedBytes: number;
@@ -191,7 +200,8 @@ function sourceLabel(section: MutableSection, workspaceId: WorkspaceId): string 
 
 function renderSection(section: MutableSection, workspaceId: WorkspaceId): string {
   const body = section.content === "" ? "（空）" : section.content;
-  return `\n## ${section.title}\n${sourceLabel(section, workspaceId)}\n\n${body}\n`;
+  const label = section.labelOverride ?? sourceLabel(section, workspaceId);
+  return `\n## ${section.title}\n${label}\n\n${body}\n`;
 }
 
 function degradedSection(layer: MemoryLayer, error: string): MutableSection {
@@ -209,6 +219,33 @@ function degradedSection(layer: MemoryLayer, error: string): MutableSection {
     group: null, // degraded 提示不参与预算裁剪，必须完整可见
     isProtected: true,
     trimOrder: 0,
+    content,
+    bytes: byteLength(content),
+    truncatedBytes: 0,
+  };
+}
+
+/**
+ * 禁止根 master-only 小节（§7.1 规则 2）：cwd 为家目录／文件系统根时
+ * 替代工作区各段——不是 degraded（无工作区是规则使然，非读取失败），
+ * 不参与任何预算组、永不截断。
+ */
+function noWorkspaceSection(): MutableSection {
+  const content = [
+    "当前目录为禁止根（家目录／文件系统根）：本会话无工作区、无 Agent 人格，",
+    "仅注入 Master 层；工作区层不可写。不得声称拥有工作区记忆。",
+  ].join("\n");
+  return {
+    title: "Workspace: NONE",
+    layer: "workspace",
+    revision: 0,
+    kind: "core",
+    precedence: "workspace-overlay",
+    untrusted: false,
+    group: null, // master-only 声明必须完整可见，不计预算
+    isProtected: true,
+    trimOrder: 0,
+    labelOverride: "[source: system · master-only]",
     content,
     bytes: byteLength(content),
     truncatedBytes: 0,
@@ -343,7 +380,8 @@ function renderRetrievedSection(
 export function composeContext(input: ComposeInput): ComposeResult {
   const budget = input.budget ?? DEFAULT_CONTEXT_BUDGET;
   const degradedMaster = input.master === null;
-  const degradedWorkspace = input.workspace === null;
+  // 禁止根 master-only：无工作区是规则使然（§7.1 规则 2），不是 degraded。
+  const degradedWorkspace = input.workspace === null && !input.noWorkspace;
 
   const sections: MutableSection[] = [];
   if (input.master) {
@@ -353,6 +391,8 @@ export function composeContext(input: ComposeInput): ComposeResult {
   }
   if (input.workspace) {
     sections.push(...workspaceSections(input.workspace));
+  } else if (input.noWorkspace) {
+    sections.push(noWorkspaceSection());
   } else {
     sections.push(degradedSection("workspace", input.workspaceError ?? "unknown error"));
   }

@@ -130,7 +130,7 @@ export class HandoffBroker {
     }
     if (!isDir) return { ok: false, detail: `目标 canonicalPath 不存在：${entry.canonicalPath}` };
     const match = resolveWorkspaceMatch(entry.canonicalPath, doc, this.deps.resolverEnv);
-    if (match.kind === "new" || match.kind === "fs-identity") {
+    if (match.kind === "new" || match.kind === "fs-identity" || match.kind === "no-workspace") {
       return { ok: false, detail: `resolver 未命中目标 workspace（kind=${match.kind}）` };
     }
     if (match.workspaceId !== envelope.toWorkspaceId) {

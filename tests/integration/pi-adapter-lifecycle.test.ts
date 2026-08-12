@@ -164,11 +164,14 @@ describe("PiHostAdapter 生命周期（进程内集成）", () => {
 
   it("首跑引导：新工作区（publicRole 空）注入工作区用途引导；主记忆已设则不问 user", async () => {
     // 主记忆此前已 seed（USER.md 非骨架）→ 不应触发 master 引导；
-    // ws-A publicRole 从未设定 → 应触发工作区用途引导（非阻塞）。
+    // ws-A publicRole 从未设定 → 应触发工作区用途引导（非抢先，FR-03 v1.9）。
     const overlay = overlayOf(await pi.emitBeforeAgentStart(tuiA.ctx, "onboarding probe"));
     assert.ok(overlay.includes("## Onboarding"), "新工作区首回合必须注入引导段");
-    assert.ok(overlay.includes("当前工作区尚未定义用途"), "必须主动询问该 path 的用途");
-    assert.ok(overlay.includes("非阻塞原则"), "引导必须声明非阻塞");
+    assert.ok(overlay.includes("当前工作区尚未定义用途"), "必须顺带询问该 path 的用途");
+    assert.ok(overlay.includes("首跑引导（非抢先）"), "引导必须声明非抢先");
+    assert.ok(overlay.includes("先直接执行"), "有任务时必须任务优先");
+    assert.ok(overlay.includes("回复末尾"), "只允许回复末尾顺带一提");
+    assert.ok(!overlay.includes("本回合请先"), "抢先措辞必须移除");
     assert.ok(
       !overlay.includes("主记忆尚未设置用户资料"),
       "主记忆已 seed，不应重复询问用户资料",

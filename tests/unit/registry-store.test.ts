@@ -14,9 +14,10 @@ import {
   RegistryConflictError,
   RegistryCorruptError,
 } from "../../src/storage/registry/registry-store.js";
-import { canonicalizePath, gitRootOfPath, gitRemoteHashOfRoot } from "../../src/storage/registry/resolver-env.js";
+import { canonicalizePath, createFsResolverEnv, gitRootOfPath, gitRemoteHashOfRoot } from "../../src/storage/registry/resolver-env.js";
 import { atomicWriteFileSync, appendAuditLineSync } from "../../src/storage/registry/atomic-file.js";
 import { planRebind } from "../../src/core/services/resolver-rebind.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 
 function makeSandbox(): { root: string; storage: string; projects: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-registry-test-"));
@@ -47,11 +48,11 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const project = path.join(projects, "记忆 系统 测试项目");
       fs.mkdirSync(project);
       const store = newStore(storage);
-      const first = store.resolveAndRegister(project);
+      const first = resolveWorkspaceOrThrow(store, project);
       assert.equal(first.isNew, true);
       assert.equal(first.matchedBy, "new");
       // 模拟重启：全新 store 实例再次解析。
-      const second = newStore(storage).resolveAndRegister(project);
+      const second = resolveWorkspaceOrThrow(newStore(storage), project);
       assert.equal(second.isNew, false);
       assert.equal(second.matchedBy, "exact");
       assert.equal(second.workspaceId, first.workspaceId);
@@ -66,9 +67,9 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const project = path.join(projects, "proj");
       fs.mkdirSync(project);
       const store = newStore(storage);
-      const a = store.resolveAndRegister(project);
-      const b = store.resolveAndRegister(`${project}${path.sep}`);
-      const c = store.resolveAndRegister(path.join(project, "..", "proj"));
+      const a = resolveWorkspaceOrThrow(store, project);
+      const b = resolveWorkspaceOrThrow(store, `${project}${path.sep}`);
+      const c = resolveWorkspaceOrThrow(store, path.join(project, "..", "proj"));
       assert.equal(b.workspaceId, a.workspaceId);
       assert.equal(c.workspaceId, a.workspaceId);
       assert.equal(Object.keys(store.load().workspaces).length, 1);
@@ -88,8 +89,8 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
         return;
       }
       const store = newStore(storage);
-      const a = store.resolveAndRegister(project);
-      const b = store.resolveAndRegister(variant);
+      const a = resolveWorkspaceOrThrow(store, project);
+      const b = resolveWorkspaceOrThrow(store, variant);
       assert.equal(b.workspaceId, a.workspaceId);
       assert.equal(b.matchedBy, "exact");
       assert.equal(Object.keys(store.load().workspaces).length, 1);
@@ -106,8 +107,8 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       fs.mkdirSync(real);
       fs.symlinkSync(real, link);
       const store = newStore(storage);
-      const a = store.resolveAndRegister(real);
-      const b = store.resolveAndRegister(link);
+      const a = resolveWorkspaceOrThrow(store, real);
+      const b = resolveWorkspaceOrThrow(store, link);
       assert.equal(b.workspaceId, a.workspaceId);
       assert.equal(b.matchedBy, "exact");
     } finally {
@@ -122,8 +123,8 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const deep = path.join(project, "src", "nested", "deep");
       fs.mkdirSync(deep, { recursive: true });
       const store = newStore(storage);
-      const a = store.resolveAndRegister(project);
-      const b = store.resolveAndRegister(deep);
+      const a = resolveWorkspaceOrThrow(store, project);
+      const b = resolveWorkspaceOrThrow(store, deep);
       assert.equal(b.workspaceId, a.workspaceId);
       assert.equal(b.matchedBy, "ancestor");
       assert.equal(b.rootPath, canonicalizePath(project));
@@ -140,8 +141,8 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       fs.mkdirSync(p1, { recursive: true });
       fs.mkdirSync(p2, { recursive: true });
       const store = newStore(storage);
-      const a = store.resolveAndRegister(p1);
-      const b = store.resolveAndRegister(p2);
+      const a = resolveWorkspaceOrThrow(store, p1);
+      const b = resolveWorkspaceOrThrow(store, p2);
       assert.notEqual(a.workspaceId, b.workspaceId);
       assert.equal(Object.keys(store.load().workspaces).length, 2);
     } finally {
@@ -156,10 +157,10 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const newPath = path.join(projects, "after-rename");
       fs.mkdirSync(oldPath);
       const store = newStore(storage);
-      const original = store.resolveAndRegister(oldPath);
+      const original = resolveWorkspaceOrThrow(store, oldPath);
 
       fs.renameSync(oldPath, newPath);
-      const moved = store.resolveAndRegister(newPath);
+      const moved = resolveWorkspaceOrThrow(store, newPath);
       assert.equal(moved.workspaceId, original.workspaceId);
       assert.equal(moved.matchedBy, "fs-identity");
       assert.equal(moved.needsRebindConfirmation, true);
@@ -178,7 +179,7 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const after = store.load().workspaces[original.workspaceId]!;
       assert.equal(after.canonicalPath, canonicalizePath(newPath));
       assert.ok(after.aliases.includes(canonicalizePath(oldPath)));
-      const reResolved = store.resolveAndRegister(newPath);
+      const reResolved = resolveWorkspaceOrThrow(store, newPath);
       assert.equal(reResolved.matchedBy, "exact");
       assert.equal(reResolved.workspaceId, original.workspaceId);
     } finally {
@@ -194,10 +195,10 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       fs.mkdirSync(original);
       fakeGitRepo(original, "git@github.com:user/proj.git");
       const store = newStore(storage);
-      const first = store.resolveAndRegister(original);
+      const first = resolveWorkspaceOrThrow(store, original);
 
       fs.cpSync(original, copy, { recursive: true });
-      const second = store.resolveAndRegister(copy);
+      const second = resolveWorkspaceOrThrow(store, copy);
       assert.notEqual(second.workspaceId, first.workspaceId);
       assert.equal(second.isNew, true);
       assert.equal(second.rebindProposal?.reason, "git-remote-match");
@@ -218,13 +219,13 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const project = path.join(projects, "phoenix");
       fs.mkdirSync(project);
       const store = newStore(storage);
-      const first = store.resolveAndRegister(project);
+      const first = resolveWorkspaceOrThrow(store, project);
       const beforeIdentity = store.load().workspaces[first.workspaceId]!.fsIdentity;
       assert.ok(beforeIdentity);
 
       fs.rmSync(project, { recursive: true, force: true });
       fs.mkdirSync(project);
-      const second = store.resolveAndRegister(project);
+      const second = resolveWorkspaceOrThrow(store, project);
       assert.equal(second.workspaceId, first.workspaceId);
       assert.equal(second.matchedBy, "exact");
       const afterIdentity = store.load().workspaces[first.workspaceId]!.fsIdentity;
@@ -257,14 +258,14 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       assert.equal(gitRemoteHashOfRoot(wt), gitRemoteHashOfRoot(main));
 
       const store = newStore(storage);
-      const mainResolved = store.resolveAndRegister(main);
-      const wtResolved = store.resolveAndRegister(wt);
+      const mainResolved = resolveWorkspaceOrThrow(store, main);
+      const wtResolved = resolveWorkspaceOrThrow(store, wt);
       assert.notEqual(wtResolved.workspaceId, mainResolved.workspaceId);
       assert.equal(wtResolved.isNew, true);
       // remote 相同只产生 proposal，绝不自动合并。
       assert.equal(wtResolved.rebindProposal?.reason, "git-remote-match");
 
-      const sub = store.resolveAndRegister(path.join(wt, "src"));
+      const sub = resolveWorkspaceOrThrow(store, path.join(wt, "src"));
       assert.equal(sub.workspaceId, wtResolved.workspaceId);
       assert.equal(sub.matchedBy, "ancestor");
     } finally {
@@ -314,7 +315,7 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const project = path.join(projects, "public-proj");
       fs.mkdirSync(project);
       const store = newStore(storage);
-      const resolved = store.resolveAndRegister(project);
+      const resolved = resolveWorkspaceOrThrow(store, project);
 
       const projection = store.loadPublicAgents();
       assert.ok(projection);
@@ -372,6 +373,87 @@ describe("RegistryStore（Phase 3 必测边界）", () => {
       const before = fs.readdirSync(project);
       newStore(storage).resolveAndRegister(project);
       assert.deepEqual(fs.readdirSync(project), before);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("禁止根（§7.1 规则 2）：resolveAndRegister 零写入与 stale 家目录条目失效", () => {
+  /** fake-home 注入的 store：homedir 指向沙箱内目录，其余探测走真实文件系统。 */
+  function homeStore(storage: string, fakeHome: string): RegistryStore {
+    return new RegistryStore(storage, {
+      lockWaitMs: 15_000,
+      env: { ...createFsResolverEnv(), homedir: () => fakeHome },
+    });
+  }
+
+  it("cwd=家目录 → no-workspace，workspaces.json 字节零变化（不注册、不触达）", () => {
+    const { root, storage, projects } = makeSandbox();
+    try {
+      const fakeHome = path.join(projects, "home-u");
+      fs.mkdirSync(fakeHome);
+      const store = homeStore(storage, fakeHome);
+      // 先注册一个普通项目让 Registry 非空（零写入用字节对比证明）。
+      const proj = path.join(projects, "normal-proj");
+      fs.mkdirSync(proj);
+      resolveWorkspaceOrThrow(store, proj);
+      const bytesBefore = fs.readFileSync(store.layout.workspacesJsonPath);
+
+      const outcome = store.resolveAndRegister(fakeHome);
+      assert.equal(outcome.kind, "no-workspace");
+      if (outcome.kind !== "no-workspace") throw new Error("unreachable");
+      assert.equal(outcome.reason, "home-directory");
+      assert.equal(outcome.rootPath, canonicalizePath(fakeHome));
+
+      const bytesAfter = fs.readFileSync(store.layout.workspacesJsonPath);
+      assert.ok(bytesBefore.equals(bytesAfter), "家目录会话不得改动 Registry（revision/内容字节不变）");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("空 Registry 上 cwd=家目录 → no-workspace 且不创建任何存储文件", () => {
+    const { root, storage, projects } = makeSandbox();
+    try {
+      const fakeHome = path.join(projects, "home-empty");
+      fs.mkdirSync(fakeHome);
+      const store = homeStore(storage, fakeHome);
+      const outcome = store.resolveAndRegister(fakeHome);
+      assert.equal(outcome.kind, "no-workspace");
+      assert.equal(fs.existsSync(store.layout.workspacesJsonPath), false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("stale 家目录条目预置后：home 子目录注册为独立新工作区（agentName=子目录名）", () => {
+    const { root, storage, projects } = makeSandbox();
+    try {
+      const fakeHome = path.join(projects, "home-u2");
+      const website = path.join(fakeHome, "Desktop", "website");
+      fs.mkdirSync(website, { recursive: true });
+      // 用"无禁止根意识"的 env（homedir 指向别处）复刻历史误注册：家目录成条目。
+      const legacyStore = new RegistryStore(storage, {
+        lockWaitMs: 15_000,
+        env: { ...createFsResolverEnv(), homedir: () => path.join(projects, "elsewhere") },
+      });
+      const stale = resolveWorkspaceOrThrow(legacyStore, fakeHome);
+      assert.equal(stale.isNew, true);
+
+      // 现行为：同一 Registry 下 website 不被 stale 祖先吞掉，独立注册。
+      const store = homeStore(storage, fakeHome);
+      const resolved = resolveWorkspaceOrThrow(store, website);
+      assert.equal(resolved.isNew, true);
+      assert.equal(resolved.matchedBy, "new");
+      assert.notEqual(resolved.workspaceId, stale.workspaceId);
+      assert.equal(resolved.rootPath, canonicalizePath(website));
+      const entry = store.load().workspaces[resolved.workspaceId]!;
+      assert.equal(entry.agentName, "website");
+      // stale 条目仍在（不做生产删除），但已永不生效。
+      assert.ok(store.load().workspaces[stale.workspaceId]);
+      // 再次进入家目录本身依旧 no-workspace（stale 条目不复活）。
+      assert.equal(store.resolveAndRegister(fakeHome).kind, "no-workspace");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

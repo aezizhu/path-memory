@@ -13,6 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import workspaceMemoryExtension from "../../src/adapters/pi/extension.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import {
   ALL_ACTIONS,
   COLLAB_ACTIONS,
@@ -40,8 +41,8 @@ describe("workspace_memory 协作动作（Phase 7）", () => {
     for (const dir of [WS_A_DIR, WS_B_DIR, WS_C_DIR]) fs.mkdirSync(dir, { recursive: true });
     process.env.PI_CODING_AGENT_DIR = AGENT_HOME;
     const registry = new RegistryStore(STORAGE);
-    idA = registry.resolveAndRegister(WS_A_DIR).workspaceId;
-    idB = registry.resolveAndRegister(WS_B_DIR).workspaceId;
+    idA = resolveWorkspaceOrThrow(registry, WS_A_DIR).workspaceId;
+    idB = resolveWorkspaceOrThrow(registry, WS_B_DIR).workspaceId;
     registry.resolveAndRegister(WS_C_DIR);
     pi = new FakePi();
     workspaceMemoryExtension(pi.api);

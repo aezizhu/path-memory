@@ -6,6 +6,7 @@
  * recovery 只发生在 session_start 加载路径，此处仅报告失配现状）。
  */
 import fs from "node:fs";
+import { forbiddenWorkspaceRootReason } from "../../core/services/resolver.js";
 import { createFsResolverEnv } from "../../storage/registry/resolver-env.js";
 import { registryLayout } from "../../storage/registry/registry-paths.js";
 import { readWorkspaceMeta } from "../../storage/registry/identity-projection.js";
@@ -56,7 +57,14 @@ export function buildDoctorReport(runtime: WorkspaceMemoryRuntime, host: DoctorH
   lines.push("## 路径解析");
   lines.push(`- ctx.cwd：${runtime.cwd}`);
   lines.push(`- canonical cwd：${canonicalCwd}`);
-  lines.push(`- resolved root：${runtime.resolved?.rootPath ?? "（未绑定）"}`);
+  lines.push(
+    `- resolved root：${
+      runtime.resolved?.rootPath ??
+      (runtime.noWorkspace
+        ? `（无工作区：master-only，禁止根=${runtime.noWorkspace.reason}）`
+        : "（未绑定）")
+    }`,
+  );
   lines.push(`- storage root：${runtime.storageRoot}`);
   lines.push(`- storage 决策分支：${host.storageSource ?? "unknown"}`);
   lines.push("");
@@ -68,6 +76,10 @@ export function buildDoctorReport(runtime: WorkspaceMemoryRuntime, host: DoctorH
     lines.push(`- matchedBy：${runtime.resolved.matchedBy}${runtime.resolved.isNew ? "（本次新建）" : ""}`);
     lines.push(`- Agent 名称：${runtime.agentName()}`);
     lines.push(`- rebind 待确认：${runtime.needsRebind ? "是（运行 /memory-rebind）" : "否"}`);
+  } else if (runtime.noWorkspace) {
+    lines.push(
+      `- 无工作区：master-only 模式（cwd 为禁止根=${runtime.noWorkspace.reason}，§7.1 规则 2——本会话无 Agent 人格、零注册）`,
+    );
   } else {
     lines.push(`- 未绑定 workspace（${runtime.fatalError ?? runtime.writesBlockedReason ?? "unknown"}）`);
   }
@@ -119,6 +131,23 @@ export function buildDoctorReport(runtime: WorkspaceMemoryRuntime, host: DoctorH
   }
   const backupsCount = runtime.governance?.backups.list({}).length ?? 0;
   lines.push(`- 备份：${backupsCount} 条可恢复记录`);
+  // 禁止根注册条目扫描（§7.1 规则 3：resolver 已跳过、永不生效；只读
+  // 报告，绝不自动删除——可选清理留给用户）。
+  if (runtime.registry) {
+    try {
+      const doc = runtime.registry.load();
+      const forbiddenEntries = Object.values(doc.workspaces).filter((identity) =>
+        forbiddenWorkspaceRootReason(identity.canonicalPath, env),
+      );
+      for (const identity of forbiddenEntries) {
+        lines.push(
+          `- ⚠ 禁止根注册条目（resolver 已跳过，不再生效）：${identity.canonicalPath}（${identity.agentName} · rev ${identity.sourceRevision}）——可选手动清理`,
+        );
+      }
+    } catch {
+      // Registry 不可读：投影一致性分支已负责报告。
+    }
+  }
   // 投影失配现状（只读报告；修复在 session_start 加载路径执行）。
   if (runtime.registry && runtime.resolved) {
     try {

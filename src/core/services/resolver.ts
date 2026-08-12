@@ -16,11 +16,14 @@ import { asWorkspaceId } from "../domain/ids.js";
 import type { WorkspaceId } from "../domain/ids.js";
 import type { WorkspaceIdentity } from "../domain/workspace-identity.js";
 import type {
+  ForbiddenRootReason,
   RebindCandidate,
   RegistryDocument,
   ResolverEnv,
   ResolverMatch,
 } from "../domain/registry-types.js";
+
+export type { ForbiddenRootReason } from "../domain/registry-types.js";
 
 /** 无 remote 仓库的哨兵摘要（sha256("")）；不参与复制检测（§6.2 约束）。 */
 export const EMPTY_REMOTE_HASH =
@@ -39,6 +42,21 @@ function entriesOf(doc: RegistryDocument): RegistryEntry[] {
     if (workspaceId) entries.push({ workspaceId, identity });
   }
   return entries;
+}
+
+/**
+ * 禁止根判定（§7.1 规则 2）：p 须为 canonical 绝对路径。恰等于用户
+ * 家目录，或为文件系统根（"/"、盘符根、UNC 根：path.parse(p).root === p）
+ * 时返回原因，否则 null。保守集合＝homedir＋文件系统根；/tmp 不纳入
+ *（测试夹具依赖 tmp，沙箱以注入 fake homedir 规避——见 02 §6.2 取舍）。
+ * doctor 复用本谓词报告 Registry 中已失效的禁止根条目。
+ */
+export function forbiddenWorkspaceRootReason(
+  p: string,
+  env: ResolverEnv,
+): ForbiddenRootReason | null {
+  if (p === env.canonicalize(env.homedir())) return "home-directory";
+  return path.parse(p).root === p ? "filesystem-root" : null;
 }
 
 /** b 是否为 a 的严格祖先（含边界分隔符校验，防 /a/b 误匹配 /a/bc）。 */
@@ -76,6 +94,15 @@ export function resolveWorkspaceMatch(
 ): ResolverMatch {
   // 第 1 步：canonicalize（realpath／大小写／symlink／尾斜杠）。
   const canonical = env.canonicalize(cwd);
+
+  // 禁止根早退（§7.1 规则 2，先于 exact）：cwd 本身为家目录／文件系统根
+  // 时进入仅 Master 模式——即使该路径已被历史误注册也永不返回该工作区、
+  // 永不触达 lastSeenAt。
+  const forbiddenCwd = forbiddenWorkspaceRootReason(canonical, env);
+  if (forbiddenCwd) {
+    return { kind: "no-workspace", rootPath: canonical, reason: forbiddenCwd };
+  }
+
   const entries = entriesOf(doc);
 
   // 第 2 步：exact canonical path。
@@ -85,9 +112,11 @@ export function resolveWorkspaceMatch(
     return { kind: "exact", workspaceId: exact.workspaceId, rootPath: canonical };
   }
 
-  // 第 3 步：最近已注册祖先。
+  // 第 3 步：最近已注册祖先。canonical path 为禁止根的条目一律跳过
+  //（历史误注册的家目录条目由此自动失效，无需清理存储——§7.1 规则 3）。
   let nearest: RegistryEntry | null = null;
   for (const entry of entries) {
+    if (forbiddenWorkspaceRootReason(entry.identity.canonicalPath, env)) continue;
     if (!isStrictAncestor(entry.identity.canonicalPath, canonical)) continue;
     if (
       !nearest ||
@@ -105,10 +134,12 @@ export function resolveWorkspaceMatch(
   }
 
   // 第 4 步：device＋inode 匹配已失效路径（同卷 rename／move）。
+  // 禁止根条目同样跳过：永不解析、也永不进 rebind proposal 候选。
   const cwdIdentity = env.fsIdentityOf(canonical);
   const inodeCandidates = cwdIdentity
     ? entries.filter(
         (e) =>
+          !forbiddenWorkspaceRootReason(e.identity.canonicalPath, env) &&
           e.identity.fsIdentity !== null &&
           e.identity.fsIdentity.device === cwdIdentity.device &&
           e.identity.fsIdentity.inode === cwdIdentity.inode &&
@@ -126,7 +157,13 @@ export function resolveWorkspaceMatch(
   }
 
   // 第 5 步：候选 root ＝ Git root（若有）否则 canonical cwd。
-  const gitRoot = env.gitRootOf(canonical);
+  // Git root 本身为禁止根（以家目录为根的 dotfiles 仓库）时忽略之，
+  // 退回 canonical cwd——家目录下普通子目录仍各得独立工作区（§7.1 规则 4）。
+  const gitRootRaw = env.gitRootOf(canonical);
+  const gitRoot =
+    gitRootRaw && !forbiddenWorkspaceRootReason(env.canonicalize(gitRootRaw), env)
+      ? gitRootRaw
+      : null;
   const candidateRoot = gitRoot ?? canonical;
 
   // 第 6 步：候选 root 再查 Registry。
@@ -164,6 +201,8 @@ export function resolveWorkspaceMatch(
   const remoteHash = gitRoot ? env.gitRemoteHashOf(gitRoot) : null;
   if (remoteHash && remoteHash !== EMPTY_REMOTE_HASH) {
     for (const entry of entries) {
+      // 禁止根条目不进 rebind proposal（与第 3／4 步跳过语义一致）。
+      if (forbiddenWorkspaceRootReason(entry.identity.canonicalPath, env)) continue;
       if (entry.identity.gitIdentity?.remoteHash !== remoteHash) continue;
       if (entry.identity.canonicalPath === candidateRoot) continue;
       candidates.push({

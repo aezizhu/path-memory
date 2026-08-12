@@ -18,6 +18,7 @@ import type { AtomicLockLease } from "../locks/atomic-lock-coordinator.js";
 import { asWorkspaceId, isValidRevision } from "../../core/domain/ids.js";
 import type { Revision, WorkspaceId } from "../../core/domain/ids.js";
 import type {
+  ForbiddenRootReason,
   PublicAgentsDocument,
   RebindPlan,
   RegistryDocument,
@@ -26,7 +27,10 @@ import type {
 } from "../../core/domain/registry-types.js";
 import type { WorkspaceIdentity } from "../../core/domain/workspace-identity.js";
 import { toPublicAgentProfile } from "../../core/domain/workspace-identity.js";
-import { resolveWorkspaceMatch } from "../../core/services/resolver.js";
+import {
+  forbiddenWorkspaceRootReason,
+  resolveWorkspaceMatch,
+} from "../../core/services/resolver.js";
 import { applyRebindToDocument } from "../../core/services/resolver-rebind.js";
 import type { RebindApplyResult } from "../../core/services/resolver-rebind.js";
 import { registryLayout, REGISTRY_LOCK_KEY } from "./registry-paths.js";
@@ -77,6 +81,18 @@ export class RegistryLockTimeoutError extends Error {
     super(`timed out after ${waitedMs}ms waiting for lock "${lockKey}"`);
     this.name = "RegistryLockTimeoutError";
   }
+}
+
+/**
+ * cwd 为禁止根（家目录／文件系统根）时的解析结果（§7.1 规则 2）：
+ * 本会话无工作区、仅 Master 模式；resolveAndRegister 零写入返回本形态
+ *（不注册、不 touch lastSeenAt、不审计——家目录会话永不改 store）。
+ */
+export interface NoWorkspaceResolution {
+  readonly kind: "no-workspace";
+  /** canonical cwd（即禁止根本身）。 */
+  readonly rootPath: string;
+  readonly reason: ForbiddenRootReason;
 }
 
 export interface RegistryStoreOptions {
@@ -286,16 +302,30 @@ export class RegistryStore {
    * 新路径注册收敛为单一 UUID（Phase 3 必测边界：10 并发注册进程）。
    * fs-identity 命中（同卷 rename）不改写 Registry——路径更新须经
    * `/memory-rebind` 确认（needsRebindConfirmation=true）。
+   *
+   * 禁止根 cwd（§7.1 规则 2）在取锁前早退 NoWorkspaceResolution：
+   * 判定只依赖 canonical cwd 与 homedir，不依赖 Registry 快照——
+   * 家目录会话零锁、零写入、零触达。
    */
-  resolveAndRegister(cwd: string): ResolvedWorkspace {
+  resolveAndRegister(cwd: string): ResolvedWorkspace | NoWorkspaceResolution {
+    const canonical = this.env.canonicalize(cwd);
+    const forbidden = forbiddenWorkspaceRootReason(canonical, this.env);
+    if (forbidden) {
+      return { kind: "no-workspace", rootPath: canonical, reason: forbidden };
+    }
     return this.withRegistryLock(() => {
       const doc = this.load();
       const match = resolveWorkspaceMatch(cwd, doc, this.env);
+      if (match.kind === "no-workspace") {
+        // 防御分支（早退已覆盖 cwd 情形）：同样零写入直接返回。
+        return { kind: "no-workspace", rootPath: match.rootPath, reason: match.reason };
+      }
       const epochMs = this.clock();
       const now = nowSingaporeIso(epochMs);
 
       if (match.kind === "fs-identity") {
         return {
+          kind: "workspace",
           workspaceId: match.workspaceId,
           rootPath: match.rootPath,
           matchedBy: "fs-identity",
@@ -347,6 +377,7 @@ export class RegistryStore {
           [{ event: "workspace-register", workspaceId, canonicalPath: match.rootPath }],
         );
         return {
+          kind: "workspace",
           workspaceId,
           rootPath: match.rootPath,
           matchedBy: "new",
@@ -383,6 +414,7 @@ export class RegistryStore {
         audit,
       );
       return {
+        kind: "workspace",
         workspaceId: match.workspaceId,
         rootPath: match.rootPath,
         matchedBy: match.kind,

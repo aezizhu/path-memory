@@ -328,7 +328,12 @@ export function registerMemoryCommands(pi: ExtensionAPI, wiring: CommandWiring):
       if (!runtime) return;
       if (!requireInteractive(ctx, "/memory-rebind")) return;
       if (!runtime.registry || !runtime.resolved) {
-        ctx.ui.notify("Registry 不可用或 workspace 未解析", "error");
+        ctx.ui.notify(
+          runtime.noWorkspace
+            ? "当前为 master-only 模式（cwd 为禁止根：家目录／文件系统根），无工作区可操作"
+            : "Registry 不可用或 workspace 未解析",
+          "error",
+        );
         return;
       }
       const workspaceId = runtime.resolved.workspaceId;

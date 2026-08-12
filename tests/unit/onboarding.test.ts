@@ -107,7 +107,13 @@ describe("composer 引导段注入矩阵（FR-03）", () => {
     const result = compose({ master: true, workspace: true });
     assert.match(result.corePrefixText, /主记忆尚未设置用户资料/);
     assert.match(result.corePrefixText, /当前工作区尚未定义用途/);
-    assert.match(result.corePrefixText, /非阻塞原则/);
+    // 非抢先语义（FR-03 v1.9）：任务优先、回复末尾一句顺带；无旧抢先措辞。
+    assert.match(result.corePrefixText, /首跑引导（非抢先）/);
+    assert.match(result.corePrefixText, /先直接执行/);
+    assert.match(result.corePrefixText, /回复末尾/);
+    assert.match(result.corePrefixText, /绝不作为开场白/);
+    assert.doesNotMatch(result.corePrefixText, /本回合请先/);
+    assert.doesNotMatch(result.corePrefixText, /招呼用户/);
     const titles = result.overlay.segments.map((s) => s.title);
     const onboardingIndex = titles.indexOf("Onboarding");
     const boundariesIndex = titles.indexOf("Memory Boundaries");
@@ -180,7 +186,7 @@ describe("引导段与预算（FR-03：不挤占 protected principles 预算）"
     const result = composeTight(true);
     const report = result.budget.sections.find((s) => s.title === "Onboarding")!;
     assert.equal(report.truncatedBytes, 0);
-    assert.match(result.corePrefixText, /非阻塞原则：若用户直接给出任务，就先执行任务/);
+    assert.match(result.corePrefixText, /红线：不得因引导拒绝、拖延或打断任何正常任务/);
     // 引导字节不计入 masterCore/workspaceCore/retrieved 任何一组。
     assert.ok(report.bytes > 0);
     const groupsTotal =

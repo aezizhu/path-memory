@@ -11,6 +11,7 @@ import { GovernanceService } from "../../src/core/services/governance.js";
 import { ProposalStore } from "../../src/storage/markdown/proposal-store.js";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
 import { QuarantineStore } from "../../src/storage/quarantine.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import type { ScannerConfig } from "../../src/storage/markdown/content-scanner.js";
 import type { WorkspaceId } from "../../src/core/domain/ids.js";
 import type { HostMode } from "../../src/core/ports/index.js";
@@ -51,7 +52,7 @@ export function makeGovernanceHarness(options: {
   }
 
   const registry = new RegistryStore(storageRoot, { lockWaitMs: 15_000 });
-  const resolved = registry.resolveAndRegister(projectDir);
+  const resolved = resolveWorkspaceOrThrow(registry, projectDir);
   const id = resolved.workspaceId;
 
   const master = new MasterStore(storageRoot, { lockWaitMs: 15_000 });

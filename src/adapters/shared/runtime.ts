@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import { AtomicLockCoordinator } from "../../storage/locks/atomic-lock-coordinator.js";
 import { RegistryStore } from "../../storage/registry/registry-store.js";
+import type { NoWorkspaceResolution } from "../../storage/registry/registry-store.js";
 import { createFsResolverEnv } from "../../storage/registry/resolver-env.js";
 import { readWorkspaceMeta } from "../../storage/registry/identity-projection.js";
 import { registryLayout } from "../../storage/registry/registry-paths.js";
@@ -92,6 +93,11 @@ export class WorkspaceMemoryRuntime {
   readonly degradedReasons: readonly string[];
 
   readonly resolved: ResolvedWorkspace | null;
+  /**
+   * cwd 为禁止根（家目录／文件系统根，§7.1 规则 2）：仅 Master 模式。
+   * 非 null 时 resolved 恒 null——无工作区不是 degraded，也不是错误。
+   */
+  readonly noWorkspace: NoWorkspaceResolution | null;
   readonly registry: RegistryStore | null;
   readonly masterStore: MasterStore | null;
   readonly workspaceStore: WorkspaceStore | null;
@@ -114,6 +120,7 @@ export class WorkspaceMemoryRuntime {
     needsRebind: boolean;
     degradedReasons: string[];
     resolved: ResolvedWorkspace | null;
+    noWorkspace: NoWorkspaceResolution | null;
     registry: RegistryStore | null;
     masterStore: MasterStore | null;
     workspaceStore: WorkspaceStore | null;
@@ -135,6 +142,7 @@ export class WorkspaceMemoryRuntime {
     this.needsRebind = init.needsRebind;
     this.degradedReasons = init.degradedReasons;
     this.resolved = init.resolved;
+    this.noWorkspace = init.noWorkspace;
     this.registry = init.registry;
     this.masterStore = init.masterStore;
     this.workspaceStore = init.workspaceStore;
@@ -164,6 +172,7 @@ export class WorkspaceMemoryRuntime {
         const masterStore = new MasterStore(options.storageRoot, { clock });
         const workspaceStore = new WorkspaceStore(options.storageRoot, { clock });
         const proposalStore = new ProposalStore(options.storageRoot, { clock });
+        const readOnly = readOnlyResolve(options);
         return new WorkspaceMemoryRuntime({
           options,
           configLoad,
@@ -176,7 +185,8 @@ export class WorkspaceMemoryRuntime {
             'read-only runtime（access="read-only"）：本进程不执行任何写操作',
           needsRebind: false,
           degradedReasons: degraded,
-          resolved: readOnlyResolve(options),
+          resolved: readOnly.resolved,
+          noWorkspace: readOnly.noWorkspace,
           registry,
           masterStore,
           workspaceStore,
@@ -195,6 +205,7 @@ export class WorkspaceMemoryRuntime {
           needsRebind: false,
           degradedReasons: [...degraded, `runtime init failed: ${String(error)}`],
           resolved: null,
+          noWorkspace: null,
           registry: null,
           masterStore: null,
           workspaceStore: null,
@@ -206,6 +217,7 @@ export class WorkspaceMemoryRuntime {
 
     // §9.1：lockMode="dir" 未实现——诚实 fail closed，绝不私自改用 SQLite 锁。
     if (configLoad.config.lockMode === "dir") {
+      const readOnly = readOnlyResolve(options);
       return new WorkspaceMemoryRuntime({
         options,
         configLoad,
@@ -217,7 +229,8 @@ export class WorkspaceMemoryRuntime {
           'lockMode="dir" 在本进程实现中不受支持：写操作 fail closed（§9.1 单一锁权威，不得改用其他锁机制）',
         needsRebind: false,
         degradedReasons: [...degraded, 'lockMode="dir" unsupported — read-only degraded'],
-        resolved: readOnlyResolve(options),
+        resolved: readOnly.resolved,
+        noWorkspace: readOnly.noWorkspace,
         registry: null,
         masterStore: null,
         workspaceStore: null,
@@ -243,6 +256,7 @@ export class WorkspaceMemoryRuntime {
       degraded.push(
         `lockMode=sqlite 而本进程 SQLite 不可用：拒绝一切写操作（§9.1 fail closed）——${sqliteError}`,
       );
+      const readOnly = readOnlyResolve(options);
       return new WorkspaceMemoryRuntime({
         options,
         configLoad,
@@ -253,7 +267,8 @@ export class WorkspaceMemoryRuntime {
         writesBlockedReason: `SQLite 锁库不可用：${sqliteError}`,
         needsRebind: false,
         degradedReasons: degraded,
-        resolved: readOnlyResolve(options),
+        resolved: readOnly.resolved,
+        noWorkspace: readOnly.noWorkspace,
         registry: null,
         masterStore: null,
         workspaceStore: null,
@@ -280,10 +295,36 @@ export class WorkspaceMemoryRuntime {
       });
 
       // §6.2 全算法：锁内解析＋注册（新 workspace 收敛为单一 UUID）。
-      const resolved = registry.resolveAndRegister(options.cwd);
+      const outcome = registry.resolveAndRegister(options.cwd);
 
-      // §9.4 第 4 条：每次加载校验投影失配并以 workspace 为权威重放。
+      // §9.4 第 4 条：每次加载校验投影失配并以 workspace 为权威重放
+      //（全局修复，与 cwd 无关——no-workspace 会话同样执行）。
       registry.repairProjections();
+
+      if (outcome.kind === "no-workspace") {
+        // 禁止根（§7.1 规则 2）：仅 Master 模式——无工作区 overlay、
+        // 无 Agent 人格、零注册；不是 degraded（available 语义不受污染），
+        // 写路径开放仅指 Master（工作区级动作因 resolved=null 被拒）。
+        return new WorkspaceMemoryRuntime({
+          options,
+          configLoad,
+          available: true,
+          fatalError: null,
+          sqliteAvailable: true,
+          writesBlocked: false,
+          writesBlockedReason: null,
+          needsRebind: false,
+          degradedReasons: degraded,
+          resolved: null,
+          noWorkspace: outcome,
+          registry,
+          masterStore,
+          workspaceStore,
+          proposalStore,
+          governance,
+        });
+      }
+      const resolved = outcome;
 
       // §13：pending proposal TTL 过期清理（quarantine＋审计）。
       if (!resolved.needsRebindConfirmation) {
@@ -315,6 +356,7 @@ export class WorkspaceMemoryRuntime {
         needsRebind,
         degradedReasons: degraded,
         resolved,
+        noWorkspace: null,
         registry,
         masterStore,
         workspaceStore,
@@ -334,6 +376,7 @@ export class WorkspaceMemoryRuntime {
         needsRebind: false,
         degradedReasons: [...degraded, `runtime init failed: ${String(error)}`],
         resolved: null,
+        noWorkspace: null,
         registry: null,
         masterStore: null,
         workspaceStore: null,
@@ -367,6 +410,9 @@ export class WorkspaceMemoryRuntime {
     let workspaceError: string | null = null;
     if (this.needsRebind) {
       workspaceError = this.writesBlockedReason ?? "rebind confirmation required";
+    } else if (this.noWorkspace) {
+      // 禁止根 master-only：无工作区不是读取失败——两者皆 null，
+      // 绝不落入 "memory unavailable" 错误串（composer 渲染 Workspace: NONE）。
     } else if (this.access === "read-only" && this.workspaceStore && this.resolved) {
       // 只读路径直读 store：跳过 governance.loadWorkspace 的投影重放联动
       // （repairProjections 属 session_start 专属写入，read-only 绝不执行）。
@@ -400,6 +446,8 @@ export class WorkspaceMemoryRuntime {
       masterError: layers.masterError,
       workspace: layers.workspace,
       workspaceError: layers.workspaceError,
+      // 禁止根 master-only：composer 渲染 Workspace: NONE 而非 degraded。
+      noWorkspace: this.noWorkspace ? { reason: this.noWorkspace.reason } : null,
       retrieved,
       budget: this.configLoad.config.contextBudgetBytes,
       // FR-03 首跑引导判定的单一真源（host-neutral，见 onboarding.ts）：
@@ -470,6 +518,7 @@ export class WorkspaceMemoryRuntime {
   }
 
   agentName(): string {
+    if (this.noWorkspace) return "(master-only)";
     if (!this.resolved) return "unbound";
     if (this.registry) {
       const meta = readWorkspaceMeta(registryLayout(this.storageRoot), this.resolved.workspaceId);
@@ -481,6 +530,23 @@ export class WorkspaceMemoryRuntime {
   statusSnapshot(): StatusSnapshot {
     const layers = this.loadLayers();
     const masterOk = layers.master !== null;
+    // read-only 的写封锁是访问级别使然，不代表存储退化——健康判定豁免，
+    // 使 statusline 与同一存储上的 full runtime（Pi footer）逐字一致。
+    const writesDegraded = this.writesBlocked && this.access === "full";
+    if (this.noWorkspace) {
+      // 禁止根 master-only（§7.1 规则 2）：无工作区不参与健康判定。
+      const health = !this.available
+        ? "error"
+        : !masterOk || writesDegraded || this.degradedReasons.length > 0
+          ? "degraded"
+          : "healthy";
+      return {
+        agentName: "(master-only)",
+        layers: "master-only(no-workspace)",
+        revision: 0,
+        health,
+      };
+    }
     const workspaceOk = layers.workspace !== null;
     const layerLabel =
       masterOk && workspaceOk
@@ -490,9 +556,6 @@ export class WorkspaceMemoryRuntime {
           : workspaceOk
             ? "workspace-only(degraded)"
             : "unavailable";
-    // read-only 的写封锁是访问级别使然，不代表存储退化——健康判定豁免，
-    // 使 statusline 与同一存储上的 full runtime（Pi footer）逐字一致。
-    const writesDegraded = this.writesBlocked && this.access === "full";
     const health = !this.available
       ? "error"
       : !masterOk || !workspaceOk || writesDegraded || this.degradedReasons.length > 0
@@ -528,23 +591,41 @@ export class WorkspaceMemoryRuntime {
   }
 }
 
-/** SQLite 不可用时的只读解析兜底：纯函数匹配，不注册、不写 Registry。 */
-function readOnlyResolve(options: RuntimeOptions): ResolvedWorkspace | null {
+/**
+ * SQLite 不可用时的只读解析兜底：纯函数匹配，不注册、不写 Registry。
+ * 禁止根 cwd 同样置位 noWorkspace——CC statusline 只读路径与 full 逐字一致。
+ */
+function readOnlyResolve(options: RuntimeOptions): {
+  readonly resolved: ResolvedWorkspace | null;
+  readonly noWorkspace: NoWorkspaceResolution | null;
+} {
   try {
     const registry = new RegistryStore(options.storageRoot);
     const doc = registry.load();
     const match = resolveWorkspaceMatch(options.cwd, doc, createFsResolverEnv());
-    if (match.kind === "new" || match.kind === "fs-identity") return null;
+    if (match.kind === "no-workspace") {
+      return {
+        resolved: null,
+        noWorkspace: { kind: "no-workspace", rootPath: match.rootPath, reason: match.reason },
+      };
+    }
+    if (match.kind === "new" || match.kind === "fs-identity") {
+      return { resolved: null, noWorkspace: null };
+    }
     return {
-      workspaceId: match.workspaceId,
-      rootPath: match.rootPath,
-      matchedBy: match.kind,
-      isNew: false,
-      needsRebindConfirmation: false,
-      rebindProposal: null,
+      resolved: {
+        kind: "workspace",
+        workspaceId: match.workspaceId,
+        rootPath: match.rootPath,
+        matchedBy: match.kind,
+        isNew: false,
+        needsRebindConfirmation: false,
+        rebindProposal: null,
+      },
+      noWorkspace: null,
     };
   } catch {
-    return null;
+    return { resolved: null, noWorkspace: null };
   }
 }
 

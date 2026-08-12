@@ -9,6 +9,7 @@
  *   process.env.PI_CODING_AGENT_DIR）。
  */
 import fs from "node:fs";
+import os from "node:os";
 import { HandoffStore } from "../../collaboration/handoff-store.js";
 import { HandoffBroker } from "../../collaboration/broker.js";
 import { loadCollaborationConfig } from "../../collaboration/collab-config.js";
@@ -48,6 +49,7 @@ export function buildCollab(
       ? runtime.registry.env
       : {
           canonicalize: (p: string) => p,
+          homedir: () => os.homedir(),
           pathExists: (p: string) => fs.existsSync(p),
           fsIdentityOf: () => null,
           gitRootOf: () => null,

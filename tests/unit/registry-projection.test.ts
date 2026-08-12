@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import { readWorkspaceMeta } from "../../src/storage/registry/identity-projection.js";
 
 function makeStore(): { root: string; store: RegistryStore; project: string } {
@@ -40,7 +41,7 @@ describe("两步投影协议（§6.3）", () => {
   it("注册即对齐：identityRevision 0 ＝ sourceRevision 0，骨架 workspace.json 落地", () => {
     const { root, store, project } = makeStore();
     try {
-      const resolved = store.resolveAndRegister(project);
+      const resolved = resolveWorkspaceOrThrow(store, project);
       const meta = readWorkspaceMeta(store.layout, resolved.workspaceId);
       assert.ok(meta);
       assert.equal(meta!.identityRevision, 0);
@@ -54,7 +55,7 @@ describe("两步投影协议（§6.3）", () => {
   it("普通内容写入不递增 identityRevision，不触发假修复与审计噪音", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       const w1 = store.writeIdentity(workspaceId, { identityMarkdown: "# 角色\n内容更新一" });
       const w2 = store.writeIdentity(workspaceId, { identityMarkdown: "# 角色\n内容更新二" });
       assert.equal(w1.publicFieldsChanged, false);
@@ -72,7 +73,7 @@ describe("两步投影协议（§6.3）", () => {
   it("公开字段未实际变化（写入同值）不递增 identityRevision", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       const before = readWorkspaceMeta(store.layout, workspaceId)!;
       const write = store.writeIdentity(workspaceId, { agentName: before.agentName });
       assert.equal(write.publicFieldsChanged, false);
@@ -85,7 +86,7 @@ describe("两步投影协议（§6.3）", () => {
   it("正常两步：workspace 写入 → Registry 投影，sourceRevision＝identityRevision，公开目录同步", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       store.updateIdentity(workspaceId, { agentName: "board-agent", publicRole: "硬件部署" });
       const meta = readWorkspaceMeta(store.layout, workspaceId)!;
       assert.equal(meta.identityRevision, 1);
@@ -109,7 +110,7 @@ describe("projection-repair（§9.4 第 4 条）", () => {
   it("崩溃点：第一步完成后子进程被 SIGKILL → 加载时以 workspace 为权威重放，幂等＋审计一次", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       const storeUrl = new URL("../../src/storage/registry/registry-store.ts", import.meta.url).href;
       // 真子进程执行两步协议第一步（持 workspace 锁写 workspace.json），
       // 随后 SIGKILL 自身——第二步（Registry 投影）永不发生。
@@ -159,7 +160,7 @@ describe("projection-repair（§9.4 第 4 条）", () => {
   it("公开字段被 out-of-band 改写但 identityRevision 相同时，仍按 workspace 权威修复", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       // 模拟 Registry 端字段漂移（例如手工编辑 workspaces.json）。
       store.update((doc) => ({
         doc: {
@@ -183,7 +184,7 @@ describe("projection-repair（§9.4 第 4 条）", () => {
   it("workspace.json 缺失时跳过修复（无权威可重放），不误改 Registry", () => {
     const { root, store, project } = makeStore();
     try {
-      const { workspaceId } = store.resolveAndRegister(project);
+      const { workspaceId } = resolveWorkspaceOrThrow(store, project);
       fs.rmSync(store.layout.workspaceMetaPath(workspaceId));
       assert.deepEqual(store.repairProjections().repaired, []);
       assert.ok(store.load().workspaces[workspaceId]);

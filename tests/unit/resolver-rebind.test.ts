@@ -20,6 +20,7 @@ import type {
 import type { WorkspaceIdentity } from "../../src/core/domain/workspace-identity.js";
 import type { ConfirmationPort } from "../../src/core/ports/confirmation-port.js";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
+import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 
 const ID_A = asWorkspaceId("aaaaaaaa-1111-4111-8111-111111111111")!;
 const ID_B = asWorkspaceId("bbbbbbbb-2222-4222-8222-222222222222")!;
@@ -43,6 +44,7 @@ function entry(canonicalPath: string, overrides: Partial<WorkspaceIdentity> = {}
 
 const env: ResolverEnv = {
   canonicalize: (p) => p,
+  homedir: () => "/home/u",
   pathExists: (p) => p !== "/gone",
   fsIdentityOf: () => null,
   gitRootOf: () => null,
@@ -174,7 +176,7 @@ describe("RegistryStore.applyRebind（端到端：锁内 CAS＋审计）", () =>
       const newPath = path.join(root, "proj-new");
       fs.mkdirSync(oldPath);
       const store = new RegistryStore(storage, { lockWaitMs: 15_000 });
-      const resolved = store.resolveAndRegister(oldPath);
+      const resolved = resolveWorkspaceOrThrow(store, oldPath);
       fs.renameSync(oldPath, newPath);
 
       const plan = planRebind(store.load(), resolved.workspaceId, newPath, store.env);
