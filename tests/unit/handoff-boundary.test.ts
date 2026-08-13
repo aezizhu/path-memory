@@ -249,6 +249,83 @@ describe("handoff 子进程数据边界（§10.3 第 1/2 层）", () => {
     }
   });
 
+  // ── 回归：两宿主 agent-home 对称防护——CC 的 ~/.claude 凭据不可读 ──
+
+  it("读：CC agent-home（~/.claude／~/.claude.json）与 ~/.pi 对称拒绝", () => {
+    const { root, home, boundary } = setupTildeHome();
+    try {
+      const cwd = boundary.targetWorkspaceRoot;
+      fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(home, ".claude", ".credentials.json"), '{"token":"OAUTH"}\n');
+      fs.writeFileSync(path.join(home, ".claude.json"), '{"projects":"CROSS-WS-SECRET"}\n');
+      // CC 的 OAuth 凭据存储与跨工作区会话／配置：绝对与 ~ 两种写法都必须拒绝。
+      for (const p of [
+        path.join(home, ".claude", ".credentials.json"),
+        "~/.claude/.credentials.json",
+        path.join(home, ".claude.json"),
+        "~/.claude.json",
+      ]) {
+        assert.ok(!decideChildRead(boundary, p, cwd).allow, `~/.claude 必须拒绝：${p}`);
+      }
+      // ~/.pi 仍拒绝（未回归）；目标 workspace／master 仍放行（未过度收紧）。
+      assert.ok(!decideChildRead(boundary, "~/.pi/agent/settings.json", cwd).allow);
+      assert.ok(
+        decideChildRead(
+          boundary,
+          `~/.pi/agent/workspace-memory/workspaces/${WS_B}/MEMORY.md`,
+          cwd,
+        ).allow,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("写／reference：~/.claude 一律拒绝（forbidden，不误判 inside）", () => {
+    const { root, boundary } = setupTildeHome();
+    try {
+      const cwd = boundary.targetWorkspaceRoot;
+      assert.ok(!decideChildWrite(boundary, "~/.claude/.credentials.json", cwd).allow);
+      assert.ok(!decideChildWrite(boundary, "~/.claude.json", cwd).allow);
+      const checks = checkReferences(boundary, ["~/.claude/.credentials.json", "~/.claude.json"]);
+      assert.equal(checks[0]!.kind, "forbidden");
+      assert.equal(checks[1]!.kind, "forbidden");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bash：引用 ~/.claude（绝对／$HOME 展开／相对）均拒绝", () => {
+    const { root, home, targetRoot, boundary } = setupTildeHome();
+    try {
+      fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(home, ".claude.json"), '{"secret":"X"}\n');
+      const abs = path.join(home, ".claude", ".credentials.json");
+      const absFlat = path.join(home, ".claude.json");
+      assert.ok(!decideChildBash(boundary, `cat ${abs}`).allow, "绝对路径读 ~/.claude 拒绝");
+      assert.ok(!decideChildBash(boundary, `cat ${absFlat}`).allow, "绝对路径读 ~/.claude.json 拒绝");
+      // $HOME 由 shell 展开，token 规范化看不见——靠原始子串命中。
+      assert.ok(!decideChildBash(boundary, "cat $HOME/.claude/.credentials.json").allow);
+      // 回归：扁平文件 ~/.claude.json 无尾斜杠，/.claude/ 子串不覆盖——必须
+      // 由 /.claude.json 子串堵住 $HOME／${HOME} 两种展开写法（凭据外泄口）。
+      assert.ok(
+        !decideChildBash(boundary, "cat $HOME/.claude.json").allow,
+        "$HOME/.claude.json 必须拒绝（CC 跨工作区配置／MCP env 凭据）",
+      );
+      assert.ok(
+        !decideChildBash(boundary, "cat ${HOME}/.claude.json").allow,
+        "${HOME}/.claude.json 必须拒绝",
+      );
+      // 相对路径（cwd=目标 workspace root）经 realpath 归一后命中 agentDir。
+      const rel = path.relative(targetRoot, abs);
+      assert.ok(!decideChildBash(boundary, `cat ${rel}`).allow, "相对路径读 ~/.claude 拒绝");
+      // 良性命令不受影响。
+      assert.ok(decideChildBash(boundary, "cat ./src/index.ts").allow);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("references 分类：inside／escape／forbidden（§10.3 第 2 层）", () => {
     const { root, storage, targetRoot, boundary } = setup();
     try {

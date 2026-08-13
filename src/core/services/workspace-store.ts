@@ -26,6 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AtomicLockCoordinator } from "../../storage/locks/atomic-lock-coordinator.js";
+import type { AtomicLockLease } from "../../storage/locks/atomic-lock-coordinator.js";
 import { acquireLockWithWait } from "../../storage/markdown/lock-wait.js";
 import { memoryLayout, isValidDailyDate } from "../../storage/markdown/memory-layout.js";
 import type { MemoryLayout } from "../../storage/markdown/memory-layout.js";
@@ -134,7 +135,7 @@ export class WorkspaceStore {
     this.backups = new BackupStore(storageRoot, { clock: this.clock });
   }
 
-  private withWorkspaceLock<T>(workspaceId: WorkspaceId, fn: () => T): T {
+  private withWorkspaceLock<T>(workspaceId: WorkspaceId, fn: (lease: AtomicLockLease) => T): T {
     const lease = acquireLockWithWait(
       this.locks,
       workspaceLockKey(workspaceId),
@@ -142,7 +143,7 @@ export class WorkspaceStore {
       this.lockStaleMs,
     );
     try {
-      return fn();
+      return fn(lease);
     } finally {
       lease.release();
     }
@@ -381,7 +382,7 @@ export class WorkspaceStore {
     if (!asWorkspaceId(request.workspaceId)) {
       return failResult(0, `invalid workspace id (must be UUID): ${request.workspaceId}`);
     }
-    return this.withWorkspaceLock(request.workspaceId, () => {
+    return this.withWorkspaceLock(request.workspaceId, (lease) => {
       const meta = readWorkspaceMeta(this.registry, request.workspaceId);
       if (!meta) {
         return failResult(
@@ -444,6 +445,26 @@ export class WorkspaceStore {
           reason: request.backup.reason,
         });
         backupId = record.backupId;
+      }
+
+      // §9.1 fence（atomic-lock-coordinator.isCurrentOwner）：staleMs 过期的
+      // 持锁者会被合法夺锁（tryAcquire），若它恰在此写事务中途被挂起
+      // （SIGSTOP／重度换页／慢 NFS）而 peer 已夺锁并提交了新 revision，
+      // 上面基于 early-read 的 CAS 会以过期快照通过、就地覆盖 peer 的已提交
+      // 写。故在原子发布前重读磁盘 meta＋校验仍持锁（对齐
+      // RegistryStore.saveLocked 的 fresh-read CAS），失配即放弃并返回当前
+      // revision 供重试——绝不在被夺的租约上覆盖他人已提交的记忆。
+      const fenced = readWorkspaceMeta(this.registry, request.workspaceId);
+      if (
+        !this.locks.isCurrentOwner(workspaceLockKey(request.workspaceId), lease.token) ||
+        !fenced ||
+        fenced.revision !== meta.revision
+      ) {
+        return failResult(
+          fenced?.revision ?? meta.revision,
+          `lock lease taken over during write (holder suspended past stale window); ` +
+            `on-disk revision ${fenced?.revision ?? "unknown"} — re-read and retry (§9.1)`,
+        );
       }
 
       const fileWrite = atomicWriteFileSync(filePath, request.content);

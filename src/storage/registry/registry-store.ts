@@ -432,6 +432,7 @@ export class RegistryStore {
   writeIdentity(workspaceId: WorkspaceId, change: IdentityChange): { meta: WorkspaceMeta; publicFieldsChanged: boolean } {
     return writeWorkspaceIdentity(this.layout, workspaceId, change, {
       acquireLock: (key) => this.acquireLock(key),
+      isCurrentOwner: (key, token) => this.locks.isCurrentOwner(key, token),
       epochMs: this.clock(),
     });
   }

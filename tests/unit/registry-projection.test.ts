@@ -13,6 +13,8 @@ import { spawnSync } from "node:child_process";
 import { RegistryStore } from "../../src/storage/registry/registry-store.js";
 import { resolveWorkspaceOrThrow } from "../helpers/registry.js";
 import { readWorkspaceMeta } from "../../src/storage/registry/identity-projection.js";
+import { registryLayout } from "../../src/storage/registry/registry-paths.js";
+import { stealableCoordinators } from "../helpers/lock-steal.js";
 
 function makeStore(): { root: string; store: RegistryStore; project: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-projection-test-"));
@@ -188,6 +190,71 @@ describe("projection-repair（§9.4 第 4 条）", () => {
       fs.rmSync(store.layout.workspaceMetaPath(workspaceId));
       assert.deepEqual(store.repairProjections().repaired, []);
       assert.ok(store.load().workspaces[workspaceId]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("writeWorkspaceIdentity §9.1 夺锁 fence（防丢更新回归）", () => {
+  it("身份写事务中途被夺锁：放弃写入，peer 的 IDENTITY.md／公开字段不被覆盖", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-identity-fence-"));
+    try {
+      const storageRoot = path.join(root, "storage");
+      const project = path.join(root, "proj");
+      fs.mkdirSync(project);
+      const { victim, peer } = stealableCoordinators(registryLayout(storageRoot).locksDbPath);
+
+      const peerStore = new RegistryStore(storageRoot, { lockCoordinator: peer, lockWaitMs: 15_000 });
+      const { workspaceId } = resolveWorkspaceOrThrow(peerStore, project);
+      peerStore.updateIdentity(workspaceId, { identityMarkdown: "# BASE\n", displayName: "Base" });
+      const baseRev = readWorkspaceMeta(peerStore.layout, workspaceId)!.revision;
+
+      const victimStore = new RegistryStore(storageRoot, {
+        lockCoordinator: victim,
+        lockWaitMs: 15_000,
+      });
+      // writeWorkspaceIdentity 无自带内容 CAS：fence 是其唯一防丢更新护栏。
+      // 在 fence 的 isCurrentOwner 探测点注入一次 peer 夺锁提交
+      // （IDENTITY.md = PEER-COMMITTED，displayName = PeerWins），随后真实
+      // isCurrentOwner 因租约已被夺走返回 false → fence 触发、victim 放弃。
+      const realIsOwner = victim.isCurrentOwner.bind(victim);
+      let fired = false;
+      (victim as unknown as { isCurrentOwner: (k: string, t: string) => boolean }).isCurrentOwner = (
+        key,
+        token,
+      ) => {
+        if (!fired) {
+          fired = true;
+          peerStore.updateIdentity(workspaceId, {
+            identityMarkdown: "# PEER-COMMITTED\n",
+            displayName: "PeerWins",
+          });
+        }
+        return realIsOwner(key, token);
+      };
+
+      assert.throws(
+        () =>
+          victimStore.writeIdentity(workspaceId, {
+            identityMarkdown: "# VICTIM-LATE\n",
+            displayName: "VictimLate",
+          }),
+        /taken over|§9\.1/,
+        "被夺锁的身份写必须抛错放弃",
+      );
+      assert.ok(fired, "注入的 peer 提交必须已发生");
+
+      // 核心不变量：peer 的 IDENTITY.md 与公开字段未被 victim 覆盖。
+      const idPath = path.join(victimStore.layout.workspaceDir(workspaceId), "IDENTITY.md");
+      assert.equal(
+        fs.readFileSync(idPath, "utf-8"),
+        "# PEER-COMMITTED\n",
+        "peer 已提交的 IDENTITY.md 绝不能被覆盖",
+      );
+      const meta = readWorkspaceMeta(victimStore.layout, workspaceId)!;
+      assert.equal(meta.displayName, "PeerWins");
+      assert.equal(meta.revision, baseRev + 1, "revision 停在 peer 的写入（未被 victim 覆写）");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

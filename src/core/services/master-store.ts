@@ -14,6 +14,7 @@
  */
 import fs from "node:fs";
 import { AtomicLockCoordinator } from "../../storage/locks/atomic-lock-coordinator.js";
+import type { AtomicLockLease } from "../../storage/locks/atomic-lock-coordinator.js";
 import { acquireLockWithWait } from "../../storage/markdown/lock-wait.js";
 import { memoryLayout, MASTER_LOCK_KEY } from "../../storage/markdown/memory-layout.js";
 import type { MemoryLayout } from "../../storage/markdown/memory-layout.js";
@@ -123,10 +124,10 @@ export class MasterStore {
     this.backups = new BackupStore(storageRoot, { clock: this.clock });
   }
 
-  private withMasterLock<T>(fn: () => T): T {
+  private withMasterLock<T>(fn: (lease: AtomicLockLease) => T): T {
     const lease = acquireLockWithWait(this.locks, MASTER_LOCK_KEY, this.lockWaitMs, this.lockStaleMs);
     try {
-      return fn();
+      return fn(lease);
     } finally {
       lease.release();
     }
@@ -305,7 +306,7 @@ export class MasterStore {
    * - 成功后 manifest revision＋1，manifest 与审计在同一锁持有期内更新。
    */
   write(request: MasterWriteRequest): MasterWriteResult {
-    return this.withMasterLock(() => {
+    return this.withMasterLock((lease) => {
       const fail = (revision: Revision, error: string): MasterWriteResult => ({
         ok: false,
         revision,
@@ -374,6 +375,24 @@ export class MasterStore {
           reason: request.backup.reason,
         });
         backupId = record.backupId;
+      }
+
+      // §9.1 fence（atomic-lock-coordinator.isCurrentOwner）：staleMs 过期的
+      // 持锁者会被合法夺锁（tryAcquire）。若本写事务中途被挂起而 peer 已夺锁
+      // 并提交了新 revision，上面基于 early-read 的 CAS 会以过期快照通过、
+      // 覆盖 peer 的已提交写。故在原子发布前重读 manifest＋校验仍持锁（对齐
+      // RegistryStore.saveLocked），失配即放弃并返回当前 revision 供重试。
+      const fenced = this.readManifest();
+      if (
+        !this.locks.isCurrentOwner(MASTER_LOCK_KEY, lease.token) ||
+        !fenced ||
+        fenced.revision !== manifest.revision
+      ) {
+        return fail(
+          fenced?.revision ?? manifest.revision,
+          `lock lease taken over during write (holder suspended past stale window); ` +
+            `on-disk revision ${fenced?.revision ?? "unknown"} — re-read and retry (§9.1)`,
+        );
       }
 
       const fileWrite = atomicWriteFileSync(filePath, request.content);

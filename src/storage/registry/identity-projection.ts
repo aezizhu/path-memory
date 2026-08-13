@@ -11,6 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { AtomicLockLease } from "../locks/atomic-lock-coordinator.js";
 import type { IdentityRevision, WorkspaceId } from "../../core/domain/ids.js";
 import type { WorkspaceMeta } from "../../core/domain/workspace-memory.js";
 import type { WorkspaceState } from "../../core/domain/workspace-identity.js";
@@ -123,7 +124,12 @@ export function writeWorkspaceIdentity(
   layout: RegistryLayout,
   workspaceId: WorkspaceId,
   change: IdentityChange,
-  options: { acquireLock: (key: string) => { release: () => void }; epochMs?: number },
+  options: {
+    acquireLock: (key: string) => AtomicLockLease;
+    /** §9.1 夺锁护栏：发布前校验仍持锁（缺省时退化为仅 revision 重校）。 */
+    isCurrentOwner?: (key: string, token: string) => boolean;
+    epochMs?: number;
+  },
 ): IdentityWriteResult {
   const lease = options.acquireLock(workspaceLockKey(workspaceId));
   try {
@@ -144,6 +150,26 @@ export function writeWorkspaceIdentity(
       nextFields.state !== current.state;
 
     const epochMs = options.epochMs ?? Date.now();
+
+    // §9.1 fence（对齐 workspace/master store 的 isCurrentOwner 护栏）：staleMs
+    // 过期的持锁者会被合法夺锁（atomic-lock-coordinator tryAcquire）。本函数
+    // 无自带内容 CAS（revision 无条件 +1），故 fence 是其唯一的防丢更新护栏：
+    // 若本次身份写中途被挂起而 peer 已夺锁并提交，重读磁盘 meta 会看到移动的
+    // revision（或我们已不再持锁）→ 放弃，绝不覆盖 peer 的已提交 IDENTITY.md
+    // ／公开投影字段。发布（IDENTITY.md 写＋meta 写）之前立即校验。
+    const fenced = readWorkspaceMeta(layout, workspaceId);
+    if (
+      !fenced ||
+      fenced.revision !== current.revision ||
+      (options.isCurrentOwner && !options.isCurrentOwner(workspaceLockKey(workspaceId), lease.token))
+    ) {
+      throw new Error(
+        `workspace identity write aborted for ${workspaceId}: lock lease taken over or ` +
+          `revision moved during write (on-disk ${fenced?.revision ?? "unknown"} vs base ` +
+          `${current.revision}) — re-read and retry (§9.1)`,
+      );
+    }
+
     let hashes = current.hashes;
     let mtimes = current.mtimes ?? {};
     if (change.identityMarkdown !== undefined) {

@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import { MasterStore } from "../../src/core/services/master-store.js";
 import { sha256Hex } from "../../src/storage/registry/atomic-file.js";
+import { registryLayout } from "../../src/storage/registry/registry-paths.js";
+import { stealableCoordinators } from "../helpers/lock-steal.js";
 
 function makeStore(): { root: string; store: MasterStore } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-master-test-"));
@@ -220,6 +222,63 @@ describe("MasterStore 崩溃恢复与外部编辑（§9.4 第 1 条）", () => {
         "手工改动\n",
         "人为改动不得被覆盖",
       );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("MasterStore §9.1 夺锁 fence（防丢更新回归）", () => {
+  it("持锁者写事务中途被夺锁：fence 放弃写入，peer 的已提交内容不被覆盖", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-master-fence-"));
+    try {
+      const storageRoot = path.join(root, "storage");
+      const { victim, peer } = stealableCoordinators(registryLayout(storageRoot).locksDbPath);
+
+      const peerStore = new MasterStore(storageRoot, { lockCoordinator: peer, lockWaitMs: 15_000 });
+      peerStore.ensureMaster();
+      const seed = peerStore.write({
+        fileName: "MEMORY.md",
+        content: "MASTER-A-BASE\n",
+        baseRevision: 0,
+        reason: "seed",
+      });
+      assert.ok(seed.ok, `seed 写入应成功：${seed.error}`);
+      const baseRev = seed.revision;
+
+      // victim 的注入时钟：write 事务内（early-read 之后、发布 fence 之前）触发
+      // 一次 peer 夺锁提交 rev+1（内容 = MASTER-B-COMMITTED）。
+      let fired = false;
+      const victimStore = new MasterStore(storageRoot, {
+        lockCoordinator: victim,
+        lockWaitMs: 15_000,
+        clock: () => {
+          if (!fired) {
+            fired = true;
+            const commit = peerStore.write({
+              fileName: "MEMORY.md",
+              content: "MASTER-B-COMMITTED\n",
+              baseRevision: baseRev,
+              reason: "peer-commit",
+            });
+            assert.ok(commit.ok, `peer 夺锁提交应成功：${commit.error}`);
+          }
+          return Date.now();
+        },
+      });
+
+      const late = victimStore.write({
+        fileName: "MEMORY.md",
+        content: "MASTER-A-LATE-OVERWRITE\n",
+        baseRevision: baseRev,
+        reason: "victim-late",
+      });
+
+      assert.ok(fired, "注入的 peer 提交必须已发生");
+      assert.equal(late.ok, false, "被夺锁的持锁者写入必须失败（fence）");
+      assert.equal(late.revision, baseRev + 1, "返回 peer 的当前 revision 供重试");
+      const onDisk = fs.readFileSync(victimStore.layout.masterFilePath("MEMORY.md"), "utf-8");
+      assert.equal(onDisk, "MASTER-B-COMMITTED\n", "peer 已提交的 master 内容绝不能被覆盖");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

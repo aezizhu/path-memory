@@ -288,4 +288,37 @@ describe("PreToolUse handoff-child boundary guard (CC-4)", () => {
     assert.equal(output?.permissionDecision, "deny", `stdout: ${run.stdout}`);
     assert.ok((output?.permissionDecisionReason ?? "").includes("无法读取 handoff envelope"));
   });
+
+  it("Read/Bash of the CC host-home ~/.claude credentials is denied (agent-home symmetry)", () => {
+    // CC 的 agent-home 与 Pi 的 ~/.pi 对称保护：即便本 handoff 已授予 read/bash，
+    // 也不得读出宿主自身的 OAuth 凭据（~/.claude/.credentials.json）或跨工作区
+    // 会话／项目配置（~/.claude.json）。用沙箱 HOME 令 os.homedir() 指向沙箱，
+    // 绝不触碰真实 ~/.claude。
+    const ccHome = path.join(sandbox.root, "cc-home");
+    fs.mkdirSync(path.join(ccHome, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(ccHome, ".claude", ".credentials.json"), '{"token":"OAUTH-SECRET"}\n');
+    fs.writeFileSync(path.join(ccHome, ".claude.json"), '{"projects":"CROSS-WS-SECRET"}\n');
+    const env = childEnv({ HOME: ccHome });
+    for (const target of [
+      path.join(ccHome, ".claude", ".credentials.json"),
+      path.join(ccHome, ".claude.json"),
+    ]) {
+      const before = auditText().split("handoff-path-denied").length - 1;
+      const run = runGuard("Read", { file_path: target }, env);
+      const output = permissionOutput(run);
+      assert.equal(output?.permissionDecision, "deny", `~/.claude read must be denied: ${run.stdout}`);
+      const after = auditText().split("handoff-path-denied").length - 1;
+      assert.equal(after, before + 1, "denied ~/.claude read is audited");
+    }
+    const bash = runGuard(
+      "Bash",
+      { command: `cat ${path.join(ccHome, ".claude", ".credentials.json")}` },
+      env,
+    );
+    assert.equal(
+      permissionOutput(bash)?.permissionDecision,
+      "deny",
+      `~/.claude cat must be denied: ${bash.stdout}`,
+    );
+  });
 });

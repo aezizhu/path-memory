@@ -15,6 +15,9 @@ import { randomUUID } from "node:crypto";
 import { WorkspaceStore } from "../../src/core/services/workspace-store.js";
 import { asWorkspaceId } from "../../src/core/domain/ids.js";
 import type { WorkspaceId } from "../../src/core/domain/ids.js";
+import { registryLayout } from "../../src/storage/registry/registry-paths.js";
+import { readWorkspaceMeta } from "../../src/storage/registry/identity-projection.js";
+import { stealableCoordinators } from "../helpers/lock-steal.js";
 
 const FIELDS = {
   agentName: "test-agent",
@@ -284,6 +287,77 @@ describe("WorkspaceStore 恢复（§9.4 第 1 条）", () => {
       const result = store.load(id);
       assert.equal(result.ok, false);
       if (!result.ok) assert.match(result.error, /MEMORY\.md/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("WorkspaceStore §9.1 夺锁 fence（防丢更新回归）", () => {
+  it("持锁者写事务中途被夺锁：fence 放弃写入，peer 的已提交记忆不被覆盖", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wsm-ws-fence-"));
+    try {
+      const storageRoot = path.join(root, "storage");
+      const { victim, peer } = stealableCoordinators(registryLayout(storageRoot).locksDbPath);
+      const id = asWorkspaceId(randomUUID())!;
+
+      // peer 协调器建立 workspace 并写入基线 rev（seed 内容 = A-BASE）。
+      const peerStore = new WorkspaceStore(storageRoot, {
+        lockCoordinator: peer,
+        lockWaitMs: 15_000,
+      });
+      peerStore.ensureWorkspace(id, FIELDS);
+      const seed = peerStore.write({
+        workspaceId: id,
+        fileName: "MEMORY.md",
+        content: "A-BASE\n",
+        baseRevision: 0,
+        reason: "seed",
+      });
+      assert.ok(seed.ok, `seed 写入应成功：${seed.error}`);
+      const baseRev = seed.revision;
+
+      // victim 的注入时钟：其 write 事务内（early-read 之后、发布 fence 之前）
+      // 触发一次 peer 夺锁提交 rev+1（内容 = B-COMMITTED），模拟持锁者 A 恰在
+      // 此刻被挂起 >staleMs、租约被合法夺走。
+      let fired = false;
+      const victimStore = new WorkspaceStore(storageRoot, {
+        lockCoordinator: victim,
+        lockWaitMs: 15_000,
+        clock: () => {
+          if (!fired) {
+            fired = true;
+            const commit = peerStore.write({
+              workspaceId: id,
+              fileName: "MEMORY.md",
+              content: "B-COMMITTED\n",
+              baseRevision: baseRev,
+              reason: "peer-commit",
+            });
+            assert.ok(commit.ok, `peer 夺锁提交应成功：${commit.error}`);
+          }
+          return Date.now();
+        },
+      });
+
+      // A 用已过期的 baseRev 恢复写入：无 fence 时会以过期快照通过 CAS 并覆盖
+      // B 的已提交写。有 fence 时必须放弃。
+      const late = victimStore.write({
+        workspaceId: id,
+        fileName: "MEMORY.md",
+        content: "A-LATE-OVERWRITE\n",
+        baseRevision: baseRev,
+        reason: "victim-late",
+      });
+
+      assert.ok(fired, "注入的 peer 提交必须已发生");
+      assert.equal(late.ok, false, "被夺锁的持锁者写入必须失败（fence）");
+      // 核心不变量（§9.2 no-lost-update）：B 的已提交记忆未被覆盖。
+      const onDisk = fs.readFileSync(victimStore.layout.workspaceFilePath(id, "MEMORY.md"), "utf-8");
+      assert.equal(onDisk, "B-COMMITTED\n", "peer 已提交的记忆绝不能被过期持锁者覆盖");
+      // 磁盘 revision 停在 peer 的 rev（victim 未 bump／未撕裂计数器）。
+      const meta = readWorkspaceMeta(victimStore.registry, id)!;
+      assert.equal(meta.revision, baseRev + 1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -3,10 +3,12 @@
  *
  * 1. 工具层路径拒绝（本模块 `decideChildToolCall`）：handoff 子进程拒绝
  *    读取 storageRoot 下除 `master/` 与目标 workspace 目录之外的任何路径，
- *    以及 `~/.pi`／agent-home 下其他敏感内容；被拒读取写审计（AC-22）。
+ *    以及两宿主的 agent-home（`~/.pi`、`~/.claude`／`~/.claude.json`）下的
+ *    敏感内容；被拒读取写审计（AC-22）。
  * 2. references 校验（本模块 `checkReferences`）：broker 执行前逐条
  *    realpath 规范化，必须位于目标 workspace root 内；越界引用需用户
- *    逐条批准；指向 storageRoot 或 `~/.pi` 的引用无条件拒绝。
+ *    逐条批准；指向 storageRoot 或 agent-home（`~/.pi`／`~/.claude`）的
+ *    引用无条件拒绝。
  * 3. 回传校验：见 report-back.ts（result 按 reportBack 声明校验）。
  */
 import os from "node:os";
@@ -55,7 +57,7 @@ export function canonicalizeForBoundary(
 export interface HandoffBoundary {
   /** 中央存储根（realpath 后）。 */
   readonly storageRoot: string;
-  /** agent-home（PI_CODING_AGENT_DIR 或 ~/.pi；敏感区整体拒绝）。 */
+  /** agent-home（~/.pi、~/.claude／~/.claude.json，及可选 PI_CODING_AGENT_DIR；敏感区整体拒绝）。 */
   readonly agentDirs: readonly string[];
   /** 目标 workspace root（子进程 cwd；项目文件可读）。 */
   readonly targetWorkspaceRoot: string;
@@ -75,7 +77,17 @@ export function buildBoundary(options: {
   home?: string;
 }): HandoffBoundary {
   const home = options.home ?? os.homedir();
-  const agentDirs = [path.join(home, ".pi")];
+  // agent-home 敏感区：两个宿主的凭据／配置存储都无条件保护，且与宿主无关
+  // （对称防护）——`~/.pi` 是 Pi 的 agent-home，`~/.claude`／`~/.claude.json`
+  // 是 Claude Code 的 OAuth 凭据（`~/.claude/.credentials.json`）与跨工作区
+  // 会话／项目配置存储。二者互为镜像：只保护当前宿主的 home 会留下另一宿主
+  // 的凭据可被 handoff 子进程经 read／bash 读出、再经 report-back 外泄的缺口
+  // （§10.3 第 1 层；`~/.claude.json` 是与 `~/.claude/` 平级的单独文件）。
+  const agentDirs = [
+    path.join(home, ".pi"),
+    path.join(home, ".claude"),
+    path.join(home, ".claude.json"),
+  ];
   if (options.agentDir) agentDirs.push(path.resolve(options.agentDir));
   return {
     storageRoot: canonicalizeForBoundary(options.storageRoot, "/", home),
@@ -120,7 +132,7 @@ export function decideChildRead(boundary: HandoffBoundary, inputPath: string, cw
     if (isInside(target, agentDir)) {
       return {
         allow: false,
-        reason: "handoff 子进程禁止读取 agent-home（~/.pi）敏感内容（§10.3 第 1 层）",
+        reason: "handoff 子进程禁止读取 agent-home（~/.pi／~/.claude）敏感内容（§10.3 第 1 层）",
         attemptedPath: target,
       };
     }
@@ -151,7 +163,7 @@ export function decideChildWrite(boundary: HandoffBoundary, inputPath: string, c
     if (isInside(target, agentDir)) {
       return {
         allow: false,
-        reason: "handoff 子进程禁止写入 agent-home（~/.pi）",
+        reason: "handoff 子进程禁止写入 agent-home（~/.pi／~/.claude）",
         attemptedPath: target,
       };
     }
@@ -192,7 +204,12 @@ function extractPathLikeTokens(command: string): string[] {
  */
 export function decideChildBash(boundary: HandoffBoundary, command: string): BoundaryDecision {
   const sensitiveRoots = [boundary.storageRoot, ...boundary.agentDirs];
-  const rawRoots = [...sensitiveRoots, ...boundary.rawSensitiveRoots, "/.pi/"];
+  // `/.pi/`／`/.claude/`／`/.claude.json` 原始子串：堵 shell 自行展开的写法
+  // （`$HOME/.pi/...`、`$HOME/.claude/...`、`$HOME/.claude.json`——`$HOME`／
+  // `${HOME}` 由 shell 展开，token 规范化看不见它）。`.claude.json` 是与
+  // `.claude/` 平级的**扁平文件**（无尾斜杠），`/.claude/` 子串不覆盖它——
+  // 少了它 `cat $HOME/.claude.json` 会漏读 CC 跨工作区配置／MCP env 凭据。
+  const rawRoots = [...sensitiveRoots, ...boundary.rawSensitiveRoots, "/.pi/", "/.claude/", "/.claude.json"];
   for (const root of rawRoots) {
     if (root.length > 0 && command.includes(root)) {
       return {
@@ -275,7 +292,7 @@ export function checkReferences(
           kind: "forbidden" as const,
           reference,
           canonical,
-          reason: "reference 指向 agent-home（~/.pi），无条件拒绝（§10.3 第 2 层）",
+          reason: "reference 指向 agent-home（~/.pi／~/.claude），无条件拒绝（§10.3 第 2 层）",
         };
       }
     }
