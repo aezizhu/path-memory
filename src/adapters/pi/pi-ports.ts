@@ -19,6 +19,7 @@ import type {
   StatusPort,
   StatusSnapshot,
 } from "../../core/ports/index.js";
+import { summarizeDiff } from "../../core/services/text-diff.js";
 
 /** footer／通知使用的固定状态键。 */
 export const STATUS_KEY = "workspace-memory";
@@ -130,12 +131,15 @@ export class PiConfirmation implements ConfirmationPort {
     } catch {
       // notify 失败不阻断：确认控件仍会展示简短提示。
     }
-    // 确认控件仅放简短提示（不可滚动）；完整内容见上方对话。
+    // 确认控件不可滚动且弹出时抢焦点——用户往往无法回滚查看对话里的完整
+    // diff。因此控件内直接放一份严格有界的紧凑摘要（净增删行数＋前若干条
+    // 变更行，见 summarizeDiff），确保不用滚动即可决策；完整 diff 仍在上方
+    // 对话流留档。
     const hasDiff = request.diff !== null && request.diff.trim().length > 0;
     const firstLine = request.detail.split("\n", 1)[0] ?? request.detail;
     const shortDetail = firstLine.length > 400 ? `${firstLine.slice(0, 400)}…` : firstLine;
     const message = hasDiff
-      ? `${shortDetail}\n\n（完整影响说明与 diff 已显示在上方对话，请向上滚动查看后再确认）`
+      ? `${shortDetail}\n\n${summarizeDiff(request.diff!)}\n\n（完整 diff 见上方对话）`
       : shortDetail;
     try {
       const approved = await ctx.ui.confirm(request.title, message);
